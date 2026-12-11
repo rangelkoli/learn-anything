@@ -1,4 +1,4 @@
-import { textOf } from './outline.js'
+import { textOf, topicTitle } from './outline.js'
 
 /**
  * @typedef {import('./chat-state.js').Exchange} Exchange
@@ -37,7 +37,7 @@ export function hydrateWorkspace({ projects, chats }) {
 export const activeChat = (workspace) => workspace.chats.find((chat) => chat.id === workspace.activeChatId)
 
 /** A null `title` means the learner has not named the chat, so its first question stands in. */
-export const chatTitle = (chat) => chat.title || textOf(chat.exchanges[0]?.messages[0]?.content) || 'New chat'
+export const chatTitle = (chat) => chat.title || topicTitle(textOf(chat.exchanges[0]?.messages[0]?.content)) || 'New chat'
 
 // Only the active chat may be empty, so an empty chat is dropped the moment the learner leaves it.
 const activate = (workspace, chatId) => ({
@@ -133,4 +133,14 @@ export function workspaceReducer(workspace, action) {
     default:
       throw new Error(`Unknown workspace action: ${action.type}`)
   }
+}
+
+export function chatLabels(chats) {
+  const counts = new Map()
+  return new Map(chats.map((chat) => {
+    const title = chatTitle(chat)
+    const count = (counts.get(title) ?? 0) + 1
+    counts.set(title, count)
+    return [chat.id, count > 1 && !chat.title ? `${title} · ${count}` : title]
+  }))
 }

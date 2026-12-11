@@ -1,5 +1,5 @@
 import { useContext, useRef, useState } from 'react'
-import { ArrowUp, CornerDownLeft, CornerDownRight, Square, Zap } from 'lucide-react'
+import { ArrowUp, Compass, Brain, Network, CalendarDays, CornerDownLeft, CornerDownRight, Square, Zap } from 'lucide-react'
 import { useCopilotChatConfiguration } from '@copilotkit/react-core/v2'
 import { cn } from 'cn'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -7,10 +7,17 @@ import { CHAT_AGENTS, findChatModel, resolveChatSelection } from '@/lib/chat-age
 import { ChatSelectionContext } from '@/lib/chat-agent-context'
 import { COMPOSER_ACTIONS, getComposerMode, shouldSubmitOnKeyDown } from '@/lib/composer-state'
 
+const starters = [
+  { label: 'Explore a concept', prompt: 'Explain ', icon: Compass, color: 'text-violet-700 dark:text-violet-300 bg-violet-400/12' },
+  { label: 'Quiz me', prompt: 'Quiz me on ', icon: Brain, color: 'text-amber-700 dark:text-amber-300 bg-amber-400/12' },
+  { label: 'Visualize a topic', prompt: 'Draw a diagram of ', icon: Network, color: 'text-sky-700 dark:text-sky-300 bg-sky-400/12' },
+  { label: 'Create a study plan', prompt: 'Create a study plan for ', icon: CalendarDays, color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-400/12' },
+]
+
 const ACTION_BUTTON_STYLES = {
   idle: 'bg-foreground/[0.08] text-muted-foreground/50 dark:bg-white/[0.08] dark:text-white/30 cursor-default',
-  ready: 'bg-foreground text-background shadow-xs hover:bg-foreground/90 active:scale-95 cursor-pointer',
-  busy: 'bg-foreground text-background shadow-xs hover:bg-foreground/90 active:scale-95 cursor-pointer',
+  ready: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 active:scale-95 cursor-pointer',
+  busy: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 active:scale-95 cursor-pointer',
 }
 
 const ACTION_ICONS = {
@@ -101,7 +108,7 @@ export function Composer({
   const replyContext = (
     <>
       <CornerDownRight aria-hidden="true" className="size-3.5 shrink-0" />
-      <span className="shrink-0">Asking about</span>
+      <span className="shrink-0">Topic ›</span>
       <span className="min-w-0 truncate text-foreground/85">{replyingTo}</span>
     </>
   )
@@ -110,7 +117,7 @@ export function Composer({
     <div
       className={cn(
         'pointer-events-none relative z-20 w-full',
-        docked && 'bg-gradient-to-t from-background via-background/85 to-transparent pt-6',
+        docked && 'pt-1',
       )}
       style={
         docked
@@ -128,11 +135,9 @@ export function Composer({
           data-testid="copilot-chat-input"
           data-mode={mode}
           onClick={handleSurfaceClick}
-          style={{ viewTransitionName: 'composer' }}
           className={cn(
-            'group/composer relative flex flex-col overflow-hidden rounded-[24px] border transition-[border-color,box-shadow,background-color] duration-200 ease-out cursor-text',
-            'border-black/[0.09] bg-card shadow-[0_2px_10px_-2px_oklch(0_0_0/0.05),0_12px_32px_-12px_oklch(0_0_0/0.09)] hover:border-black/[0.16] focus-within:border-black/[0.24] focus-within:shadow-[0_4px_16px_-4px_oklch(0_0_0/0.08),0_18px_40px_-12px_oklch(0_0_0/0.14),0_0_0_4px_oklch(0_0_0/0.035)]',
-            'dark:border-white/[0.11] dark:bg-[oklch(0.195_0_0)] dark:shadow-[inset_0_1px_0_0_oklch(1_0_0/0.07),0_12px_34px_-10px_oklch(0_0_0/0.65)] dark:hover:border-white/[0.18] dark:hover:bg-[oklch(0.205_0_0)] dark:focus-within:border-white/[0.26] dark:focus-within:bg-[oklch(0.205_0_0)] dark:focus-within:shadow-[inset_0_1px_0_0_oklch(1_0_0/0.10),0_16px_40px_-10px_oklch(0_0_0/0.78),0_0_0_4px_oklch(1_0_0/0.05)]',
+            'group/composer relative flex flex-col overflow-hidden rounded-[20px] border transition-[border-color,box-shadow,background-color] duration-200 ease-out cursor-text',
+            'border-input bg-card shadow-lg shadow-black/10 hover:border-ring/50 focus-within:border-ring',
           )}
         >
           {replyingTo &&
@@ -235,6 +240,25 @@ export function Composer({
             </div>
           </form>
         </div>
+        {!docked && (
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            {starters.map(({ label, prompt, icon: Icon, color }) => (
+              <button
+                key={label}
+                className="flex min-h-16 flex-col items-start justify-center gap-2 rounded-2xl border bg-card/65 p-3 text-left text-sm font-medium transition-colors hover:border-ring/60 hover:bg-accent sm:flex-row sm:items-center sm:justify-start sm:gap-3 sm:px-4"
+                onClick={() => {
+                  const prefix = starters.find((item) => draft.startsWith(item.prompt))?.prompt ?? ''
+                  const topic = draft.slice(prefix.length)
+                  setDraft(prompt + topic)
+                  textareaRef.current?.focus()
+                }}
+              >
+                <span className={cn('grid size-8 place-items-center rounded-xl', color)}><Icon className="size-[18px]" /></span>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

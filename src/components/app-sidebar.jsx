@@ -6,6 +6,10 @@ import {
   CalendarPlus,
   ChevronRight,
   CornerDownRight,
+  Folder,
+  Search,
+  Pin,
+  PinOff,
   FolderInput,
   FolderPlus,
   LoaderCircle,
@@ -14,6 +18,8 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
+import { useLocalPreference } from '@/hooks/use-local-preference'
+import { Brand } from '@/components/brand'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -48,10 +54,10 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { shouldSubmitOnKeyDown } from '@/lib/composer-state'
-import { outlineRows } from '@/lib/outline'
+import { outlineRows, textOf, topicTitle } from '@/lib/outline'
 import { createRevisionSchedule, formatShortDate, revisionStatus } from '@/lib/revision'
 import { cn } from '@/lib/utils'
-import { activeChat, chatTitle, workspaceReducer } from '@/lib/workspace-state'
+import { activeChat, workspaceReducer } from '@/lib/workspace-state'
 
 /** The active chat's follow-ups. The chat's own button stands for the root question. */
 function Outline({ chat, onSelect }) {
@@ -75,7 +81,7 @@ function Outline({ chat, onSelect }) {
                 type="button"
                 title={row.label}
                 aria-current={selected ? 'true' : undefined}
-                className="w-full"
+                className="w-full text-xs! text-muted-foreground!"
                 style={{ paddingLeft: 8 + row.depth * 14 }}
                 onClick={() => onSelect(row.id)}
               >
@@ -84,7 +90,7 @@ function Outline({ chat, onSelect }) {
                     {row.fork && <CornerDownRight aria-hidden className="size-3.5 text-muted-foreground" />}
                   </span>
                 )}
-                <span className="truncate">{row.label}</span>
+                <span className="truncate">{topicTitle(row.label)}</span>
               </button>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>
@@ -133,7 +139,7 @@ function rowTarget(event, chats, index) {
 }
 
 /** Projects, their chats, and the active chat's branch outline. */
-export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpenCalendar, onOpenChat, dispatch, onSelectExchange }) {
+export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today, onOpenCalendar, onOpenChat, dispatch, onSelectExchange }) {
   const { isMobile, setOpenMobile } = useSidebar()
   // null | { kind: 'newProject' } | { kind: 'project', id } | { kind: 'chat', id }
   const [editing, setEditing] = useState(null)
@@ -145,6 +151,22 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
   // null | { id, over: null | { projectId, beforeId } }: the chat being dragged and where it would land.
   const [drag, setDrag] = useState(null)
   const active = activeChat(workspace)
+  const [query, setQuery] = useState('')
+  const [pinIds, setPinIds] = useLocalPreference('learn.pins', [])
+  const pins = new Set(pinIds)
+  const search = query.trim().toLowerCase()
+  const shortcuts = workspace.chats.filter((chat) => search
+    ? labels.get(chat.id).toLowerCase().includes(search) || chat.exchanges.some((exchange) =>
+        textOf(exchange.messages[0]?.content).toLowerCase().includes(search))
+    : pins.has(chat.id))
+
+  function togglePin(id) {
+    const next = new Set(pins)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setPinIds([...next])
+  }
+
   // A drop that would change nothing gets no feedback, and the reducer is what knows which those are.
   const target =
     drag?.over && workspaceReducer(workspace, { type: 'placeChat', id: drag.id, ...drag.over }) !== workspace
@@ -215,7 +237,7 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
   }
 
   function deleteChat(chat) {
-    if (!window.confirm(`Delete "${chatTitle(chat)}"?`)) return
+    if (!window.confirm(`Delete "${labels.get(chat.id)}"?`)) return
     dispatch({ type: 'deleteChat', id: chat.id, chatId: crypto.randomUUID() })
   }
 
@@ -230,12 +252,12 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
     <Sidebar>
       <SidebarHeader>
         <div className="flex h-10 items-center justify-between px-2">
-          <h1 className="font-medium">Learn Anything</h1>
+          <h1 className="flex items-center gap-2 font-semibold"><Brand className="size-6" />Learn Anything</h1>
           <SidebarTrigger />
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton variant="outline" onClick={() => newChat(active.projectId)}>
+            <SidebarMenuButton className="h-10 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" onClick={() => newChat(active.projectId)}>
               <Plus />
               <span>New chat</span>
             </SidebarMenuButton>
@@ -259,10 +281,38 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <label className="flex items-center gap-2 rounded-lg border px-2 text-muted-foreground focus-within:border-ring">
+          <Search className="size-4 shrink-0" />
+          <input type="search" aria-label="Search chats" placeholder="Search chats" value={query}
+            className="h-9 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none"
+            onChange={(event) => setQuery(event.target.value)} />
+        </label>
       </SidebarHeader>
 
       <SidebarContent role="navigation" aria-label="Projects and chats">
-        {workspace.projects.map((project) => {
+        {(search || shortcuts.length > 0) && (
+          <SidebarGroup>
+            <SidebarGroupLabel>{search ? 'Search results' : 'Pinned'}</SidebarGroupLabel>
+            <SidebarMenu>
+              {shortcuts.map((chat) => (
+                <SidebarMenuItem key={chat.id}>
+                  <SidebarMenuButton isActive={view === 'chat' && active.id === chat.id}
+                    onClick={() => { setQuery(''); openChat(chat) }}>
+                    {!search && <Pin className="text-violet-300" />}
+                    <span>{labels.get(chat.id)}</span>
+                  </SidebarMenuButton>
+                  {pins.has(chat.id) && (
+                    <SidebarMenuAction aria-label={`Unpin ${labels.get(chat.id)}`} onClick={() => togglePin(chat.id)}>
+                      <PinOff />
+                    </SidebarMenuAction>
+                  )}
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+            {!shortcuts.length && <p className="px-2 text-sm text-muted-foreground">No matching chats</p>}
+          </SidebarGroup>
+        )}
+        {!search && workspace.projects.map((project, projectIndex) => {
           const chats = workspace.chats.filter((chat) => chat.projectId === project.id)
           const end = { projectId: project.id, beforeId: null }
           const endTargeted = target?.projectId === project.id && target.beforeId === null
@@ -297,6 +347,7 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
                   <SidebarGroupLabel asChild className="gap-1 pr-14">
                     <CollapsibleTrigger>
                       <ChevronRight className="transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                      <Folder className={['text-violet-500 dark:text-violet-300', 'text-sky-500 dark:text-sky-300', 'text-amber-500 dark:text-amber-300', 'text-emerald-500 dark:text-emerald-300'][projectIndex % 4]} />
                       <span className="truncate">{project.name}</span>
                     </CollapsibleTrigger>
                   </SidebarGroupLabel>
@@ -343,7 +394,7 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
                         {chats.map((chat, index) => {
                           const isActive = chat.id === active.id
                           const rowActive = view === 'chat' && isActive
-                          const title = chatTitle(chat)
+                          const title = labels.get(chat.id)
                           const persisted = chat.exchanges.length > 0
                           const revStatus = persisted ? revisionStatus(chat.revision, today) : 'unscheduled'
                           const line =
@@ -363,7 +414,7 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
                               {editing?.kind === 'chat' && editing.id === chat.id ? (
                                 <NameInput
                                   label="Rename chat"
-                                  initial={title}
+                                  initial={chat.title ?? textOf(chat.exchanges[0]?.messages[0]?.content)}
                                   onSubmit={(value) => dispatch({ type: 'renameChat', id: chat.id, title: value })}
                                   onDone={stopEditing}
                                 />
@@ -421,6 +472,10 @@ export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpen
                                         >
                                           <Pencil />
                                           Rename
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => togglePin(chat.id)}>
+                                          {pins.has(chat.id) ? <PinOff /> : <Pin />}
+                                          {pins.has(chat.id) ? 'Unpin chat' : 'Pin chat'}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
                                           disabled={index === 0}

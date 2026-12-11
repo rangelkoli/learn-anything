@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
+  revisionActivity,
   RATING_META,
   addDays,
   buildCalendarIndex,
@@ -268,6 +269,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
     [index.byDate, month.year, month.month],
   )
 
+  const { days, streak } = revisionActivity(index.byDate, today)
   const selectedBucket = index.byDate.get(selectedDate) ?? { due: [], completed: [] }
   const showOverdueSection = selectedDate === today && index.overdue.length > 0
   const unscheduledTargetDate = selectedDate >= today ? selectedDate : today
@@ -466,6 +468,16 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
         </div>
       </section>
 
+      <section aria-label="Revision activity" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+        <span>{days.filter(Boolean).length} of the last 7 days revised</span>
+        <div className="flex grow gap-1.5 max-sm:order-last max-sm:w-full" aria-hidden="true">
+          {days.map((done, i) => (
+            <span key={i} className={cn('h-1.5 flex-1 rounded-full', done ? 'bg-emerald-400' : 'bg-muted')} />
+          ))}
+        </div>
+        <span className="ml-auto font-medium text-foreground">{streak}-day streak</span>
+      </section>
+
       {!hasAnyTopics ? (
         <section className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
           <div className="flex size-11 items-center justify-center rounded-full bg-secondary text-foreground">
@@ -527,9 +539,9 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
                     aria-pressed={isSelected}
                     onClick={() => jumpToDate(cell.date)}
                     className={cn(
-                      'flex min-h-14 flex-col items-stretch p-1.5 text-left transition-colors outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer sm:min-h-24 sm:p-2',
-                      cell.inMonth ? 'bg-card hover:bg-accent/40' : 'bg-muted/35 hover:bg-muted/60',
-                      isSelected && 'bg-accent/70 ring-2 ring-inset ring-foreground/25',
+                      'flex min-h-14 flex-col items-stretch p-1.5 text-left transition-colors outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer sm:min-h-20 sm:p-2',
+                      cell.inMonth ? 'bg-card hover:bg-accent' : 'bg-background hover:bg-muted',
+                      isSelected && 'bg-primary/10 ring-2 ring-inset ring-primary/65',
                     )}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -537,7 +549,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
                         className={cn(
                           'inline-flex size-6 items-center justify-center rounded-full text-xs font-medium tabular-nums',
                           isToday
-                            ? 'bg-foreground font-semibold text-background'
+                            ? 'bg-primary font-semibold text-primary-foreground'
                             : cell.inMonth
                               ? 'text-foreground'
                               : 'text-muted-foreground/60',
@@ -742,10 +754,11 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             )}
 
             {!showOverdueSection && selectedBucket.due.length === 0 && selectedBucket.completed.length === 0 && (
-              <div className="rounded-xl border border-dashed bg-card/60 px-4 py-6 text-center">
-                <p className="text-sm font-medium text-foreground">No revisions on {formatShortDate(selectedDate, today)}</p>
+              <div className="rounded-xl bg-card px-4 py-5 text-center">
+                <CalendarPlus aria-hidden="true" className="mx-auto mb-2 size-7 text-violet-400" />
+                <p className="text-sm font-medium text-foreground">No revisions {selectedDate === today ? 'today' : 'on ' + formatShortDate(selectedDate, today)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Select another highlighted day on the calendar or schedule a topic below.
+                  {index.unscheduled.length ? 'Schedule a topic below or choose another day.' : 'Choose a highlighted day to review a topic.'}
                 </p>
               </div>
             )}

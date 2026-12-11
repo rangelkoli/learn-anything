@@ -20,3 +20,15 @@ export function outlineRows(exchanges) {
   for (const root of childrenOf.get(null) ?? []) visit(root, 0, false)
   return rows
 }
+
+export function topicTitle(prompt) {
+  const question = prompt.trim().replace(/\s+/g, ' ')
+  const answer = question.match(/^I answered .+?\. answer: (.+)$/i)
+  if (answer) return `Answer: ${answer[1]}`
+  const topic = question
+    .replace(/^(?:please )?(?:draw a diagram of|show (?:me )?(?:an? )?(?:explorable |interactive )?diagram of|explain|teach me about|quiz me (?:with .*? questions? )?(?:on|about)|create a study plan for|visualize) (?:the )?/i, '')
+    .split(/, then | using radio buttons\b| and its parts\b|\. (?=[A-Z])/)[0]
+    .replace(/[.?!]$/, '') || question
+  const label = topic.length > 48 ? topic.slice(0, 46).replace(/\s+\S*$/, '') + '…' : topic
+  return topic === question ? label : label.charAt(0).toUpperCase() + label.slice(1)
+}

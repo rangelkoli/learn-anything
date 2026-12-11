@@ -9,7 +9,7 @@ import { sketchArrowhead, sketchOutline } from '@/lib/sketch'
 import { layoutTree } from '@/lib/tree-layout'
 
 const LESSON_WIDTH = 920
-const OLD_ANSWER_WIDTH = 560
+const OLD_ANSWER_WIDTH = 740
 const RANK_GAP = 110
 const SIBLING_GAP = 130
 const GUTTER = 44
@@ -212,16 +212,15 @@ function Board({ chat, lesson }) {
       return { left: (rect.left - origin.left) / zoom, top: (rect.top - origin.top) / zoom, width: rect.width / zoom, height: rect.height / zoom }
     }
     const { clientWidth } = container
-    const dock = document.querySelector('[data-slot="board-dock"]')?.offsetHeight ?? 0
-    const space = container.clientHeight - dock - MARGIN
+    const space = container.clientHeight - MARGIN
     const fits = Math.min(1, (clientWidth - 2 * (GUTTER + 12)) / answer.offsetWidth)
 
     const { view } = lesson
     const partOf = (part) => answer.querySelector(`[data-part="${CSS.escape(`${selectedId}:${part}`)}"]`)
     let target = boxOf(answer)
     let scale = fits
-    if (view?.finished) scale = Math.max(0.25, Math.min(fits, (space - MARGIN) / target.height))
-    else if (view?.lesson) {
+    if (!view?.lesson || view.finished) scale = Math.max(0.25, Math.min(fits, (space - MARGIN) / target.height))
+    else {
       const part = partOf(view.position) ?? partOf(0)
       target = boxOf(part)
       const drawing = part.closest('.board-row')?.querySelector('.board-drawing')
