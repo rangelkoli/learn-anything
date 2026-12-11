@@ -62,7 +62,7 @@
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: #6944d5;
+    --primary: oklch(0.205 0 0);
     --primary-foreground: oklch(0.985 0 0);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
@@ -91,34 +91,34 @@
 }
 
 .dark {
-    --background: #101015;
+    --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
-    --card: #1b1b23;
+    --card: oklch(0.205 0 0);
     --card-foreground: oklch(0.985 0 0);
     --popover: oklch(0.205 0 0);
     --popover-foreground: oklch(0.985 0 0);
-    --primary: #7552df;
-    --primary-foreground: white;
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.269 0 0);
     --muted-foreground: oklch(0.708 0 0);
-    --accent: #2c293b;
+    --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: #9980f4;
+    --ring: oklch(0.556 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: #16161d;
+    --sidebar: oklch(0.205 0 0);
     --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: #2b273f;
+    --sidebar-primary: oklch(0.922 0 0);
+    --sidebar-primary-foreground: oklch(0.205 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
@@ -207,7 +207,7 @@
 /* CopilotKit resets every button to `color: inherit` outside any layer, which beats the
    utility class and leaves a solid button's label the same colour as its fill. */
 .exchange [data-slot="button"][data-variant="default"] {
-  color: white;
+  color: var(--primary-foreground);
   background-color: var(--study-primary);
   min-height: 40px;
 }
@@ -488,12 +488,6 @@
   cursor: not-allowed;
 }
 
-.welcome {
-  background: radial-gradient(ellipse at 50% 32%, #8861ff0d, transparent 64%);
-}
-.welcome-mark {
-  filter: drop-shadow(0 4px 20px #926fff44);
-}
 [data-sidebar="content"] [data-sidebar="menu-button"] {
   font-weight: 400;
   color: color-mix(in srgb, var(--foreground) 76%, transparent);
@@ -501,29 +495,13 @@
 }
 [data-sidebar="content"] [data-active="true"] {
   color: var(--foreground);
-  box-shadow: inset 3px 0 #9c84ff;
+  font-weight: 500;
 }
 [data-sidebar="menu-sub"] {
   border-color: var(--border);
 }
-[aria-label="Revision summary"] > :nth-child(1) { --tone: #f97994; }
-[aria-label="Revision summary"] > :nth-child(2) { --tone: #62b6ff; }
-[aria-label="Revision summary"] > :nth-child(3) { --tone: #a989ff; }
-[aria-label="Revision summary"] > :nth-child(4) { --tone: #40cb9b; }
-[aria-label="Revision summary"] > * {
-  background-image: linear-gradient(115deg, color-mix(in srgb, var(--tone) 9%, transparent), transparent);
-}
-[aria-label="Revision summary"] > * > :first-child::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--tone);
-  margin-right: 7px;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .welcome-mark, .whiteboard, [data-slot="revision-calendar"] { animation: board-appear 240ms ease-out; }
+  .whiteboard, [data-slot="revision-calendar"] { animation: board-appear 240ms ease-out; }
 }
 @media (max-width: 767px) {
   header [data-slot="button"], [data-sidebar="menu-button"], [data-slot="composer-toolbar"] button {
@@ -553,8 +531,8 @@
   transition: border-color 150ms, background-color 150ms;
 }
 .exchange label:has(input:is(:checked, :focus-visible)), .exchange label:has(input):hover {
-  border-color: var(--study-ring);
-  background: color-mix(in srgb, var(--study-primary) 18%, var(--study-card));
+  border-color: var(--marker-blue);
+  background: color-mix(in oklch, var(--marker-blue) 10%, var(--study-card));
 }
 .board-note[data-kind] {
   border-inline-start: 3px solid var(--marker-green);

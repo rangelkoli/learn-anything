@@ -252,12 +252,12 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
     <Sidebar>
       <SidebarHeader>
         <div className="flex h-10 items-center justify-between px-2">
-          <h1 className="flex items-center gap-2 font-semibold"><Brand className="size-6" />Learn Anything</h1>
+          <h1 className="flex items-center gap-2 font-medium"><Brand className="size-5 shrink-0" />Learn Anything</h1>
           <SidebarTrigger />
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton className="h-10 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" onClick={() => newChat(active.projectId)}>
+            <SidebarMenuButton variant="outline" onClick={() => newChat(active.projectId)}>
               <Plus />
               <span>New chat</span>
             </SidebarMenuButton>
@@ -298,7 +298,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
                 <SidebarMenuItem key={chat.id}>
                   <SidebarMenuButton isActive={view === 'chat' && active.id === chat.id}
                     onClick={() => { setQuery(''); openChat(chat) }}>
-                    {!search && <Pin className="text-violet-300" />}
+                    {!search && <Pin className="text-muted-foreground" />}
                     <span>{labels.get(chat.id)}</span>
                   </SidebarMenuButton>
                   {pins.has(chat.id) && (
@@ -312,7 +312,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
             {!shortcuts.length && <p className="px-2 text-sm text-muted-foreground">No matching chats</p>}
           </SidebarGroup>
         )}
-        {!search && workspace.projects.map((project, projectIndex) => {
+        {!search && workspace.projects.map((project) => {
           const chats = workspace.chats.filter((chat) => chat.projectId === project.id)
           const end = { projectId: project.id, beforeId: null }
           const endTargeted = target?.projectId === project.id && target.beforeId === null
@@ -347,7 +347,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
                   <SidebarGroupLabel asChild className="gap-1 pr-14">
                     <CollapsibleTrigger>
                       <ChevronRight className="transition-transform group-data-[state=open]/collapsible:rotate-90" />
-                      <Folder className={['text-violet-500 dark:text-violet-300', 'text-sky-500 dark:text-sky-300', 'text-amber-500 dark:text-amber-300', 'text-emerald-500 dark:text-emerald-300'][projectIndex % 4]} />
+                      <Folder className="text-muted-foreground" />
                       <span className="truncate">{project.name}</span>
                     </CollapsibleTrigger>
                   </SidebarGroupLabel>

@@ -1,6 +1,5 @@
 import "@copilotkit/react-core/v2/styles.css"
 import { Suspense, lazy, use, useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { Brand } from "@/components/brand"
 import { Calendar, History, ArrowRight, SquarePen, MessageCircle } from "lucide-react"
 import { CopilotKitProvider } from "@copilotkit/react-core/v2"
 import { cn } from "cn"
@@ -55,7 +54,7 @@ function useMediaQuery(query) {
 /** What the next question is about, for the hint above the question box. */
 function askingAbout(exchange, step, isRunning) {
   if (step === null) return topicTitle(textOf(exchange.messages[0]?.content))
-  return `Part ${step} › ${topicTitle(plainText(readAnswer(exchange, isRunning).chunks[step - 1]?.text ?? ""))}`
+  return `Part ${step}: ${topicTitle(plainText(readAnswer(exchange, isRunning).chunks[step - 1]?.text ?? ""))}`
 }
 
 function useToday() {
@@ -214,7 +213,7 @@ function LearnAnythingWorkspace({ saved }) {
             />
           </div>
         ) : (
-          <div className={cn("relative flex min-h-0 flex-1 flex-col", empty && "welcome overflow-y-auto")}>
+          <div className={cn("relative flex min-h-0 flex-1 flex-col", empty && "overflow-y-auto")}>
           {!empty && (
             <Suspense fallback={<div className="flex-1" />}>
               {wide ? (
@@ -233,12 +232,9 @@ function LearnAnythingWorkspace({ saved }) {
             )}
           >
             {empty && (
-              <>
-                <Brand className="welcome-mark mx-auto mb-2 size-14" />
-                <h2 className="px-4 pb-5 text-center text-3xl font-medium tracking-tight text-balance sm:text-4xl">
-                  What do you want to learn?
-                </h2>
-              </>
+              <h2 className="px-4 pb-5 text-center text-3xl font-medium tracking-tight text-balance sm:text-4xl">
+                What do you want to learn?
+              </h2>
             )}
             {state.status.type === "error" && (
               <div className="mx-auto w-full max-w-3xl px-4">
@@ -264,12 +260,13 @@ function LearnAnythingWorkspace({ saved }) {
             />
             {empty && recent && (
               <button
+                type="button"
                 className="pointer-events-auto mx-auto mt-4 flex max-w-[90%] items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 onClick={() => openChatView(recent.id)}
               >
                 <History className="size-4 shrink-0" />
-                <span className="shrink-0">Continue learning</span>
-                <span className="truncate text-violet-700 dark:text-violet-300">{labels.get(recent.id)}</span>
+                <span className="shrink-0">Continue</span>
+                <span className="truncate font-medium text-foreground">{labels.get(recent.id)}</span>
                 <ArrowRight className="size-4 shrink-0" />
               </button>
             )}
