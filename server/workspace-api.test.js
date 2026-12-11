@@ -40,7 +40,7 @@ test("PUT a chat stores it with its exchanges", async () => {
   const { call } = await startWithProject()
   const body = { projectId: "p1", selectedId: "b", exchanges: [exchange("a"), exchange("b", "a")] }
   assert.deepEqual(await call("PUT", "/api/workspace/chats/c1", body), { status: 204 })
-  assert.deepEqual((await call("GET", "/api/workspace")).body.chats, [{ id: "c1", title: null, ...body }])
+  assert.deepEqual((await call("GET", "/api/workspace")).body.chats, [{ id: "c1", title: null, revision: null, ...body }])
 })
 
 test("PUT a chat stores its trimmed title, null, or none when the key is absent", async () => {
@@ -54,6 +54,26 @@ test("PUT a chat stores its trimmed title, null, or none when the key is absent"
   await call("PUT", "/api/workspace/chats/c1", { ...body, title: "Tides" })
   assert.deepEqual(await call("PUT", "/api/workspace/chats/c1", body), { status: 204 })
   assert.equal(title(), null)
+})
+
+test("PUT a chat stores, omits as null, and clears its revision schedule", async () => {
+  const { call, store } = await startWithProject()
+  const base = { projectId: "p1", selectedId: null, exchanges: [] }
+  const revision = {
+    nextDate: "2026-12-14",
+    intervalDays: 3,
+    ease: 2.5,
+    repetitions: 1,
+    lastReviewedAt: "2026-12-11",
+    history: [{ date: "2026-12-11", rating: "good", intervalDays: 3 }],
+  }
+  assert.deepEqual(await call("PUT", "/api/workspace/chats/c1", { ...base, revision }), { status: 204 })
+  assert.deepEqual(store.read().chats[0].revision, revision)
+  assert.deepEqual(await call("PUT", "/api/workspace/chats/c1", { ...base, revision: null }), { status: 204 })
+  assert.equal(store.read().chats[0].revision, null)
+  await call("PUT", "/api/workspace/chats/c1", { ...base, revision })
+  assert.deepEqual(await call("PUT", "/api/workspace/chats/c1", base), { status: 204 })
+  assert.equal(store.read().chats[0].revision, null)
 })
 
 test("repeating a PUT leaves the same state", async () => {
@@ -122,6 +142,37 @@ test("an invalid body is a 400 with an error and writes nothing", async () => {
     ["/api/workspace/chats/c1", { ...chat, exchanges: [{ ...exchange("a"), parentId: 3 }] }],
     ["/api/workspace/chats/c1", { ...chat, exchanges: [{ ...exchange("a"), step: 1.5 }] }],
     ["/api/workspace/chats/c1", { ...chat, exchanges: [{ ...exchange("a"), messages: "hello" }] }],
+    ["/api/workspace/chats/c1", { ...chat, revision: { nextDate: "2026-02-30", intervalDays: 1, ease: 2.5, repetitions: 0 } }],
+    ["/api/workspace/chats/c1", { ...chat, revision: { nextDate: "2026-12-11", intervalDays: 0, ease: 2.5, repetitions: 0 } }],
+    ["/api/workspace/chats/c1", { ...chat, revision: { nextDate: "2026-12-11", intervalDays: 1, ease: 1.1, repetitions: 0 } }],
+    ["/api/workspace/chats/c1", { ...chat, revision: { nextDate: "2026-12-11", intervalDays: 1, ease: 3.2, repetitions: 0 } }],
+    ["/api/workspace/chats/c1", { ...chat, revision: { nextDate: "2026-12-11", intervalDays: 1, ease: 2.5, repetitions: -1 } }],
+    [
+      "/api/workspace/chats/c1",
+      {
+        ...chat,
+        revision: {
+          nextDate: "2026-12-11",
+          intervalDays: 1,
+          ease: 2.5,
+          repetitions: 1,
+          history: [{ date: "2026-12-10", rating: "perfect", intervalDays: 1 }],
+        },
+      },
+    ],
+    [
+      "/api/workspace/chats/c1",
+      {
+        ...chat,
+        revision: {
+          nextDate: "2026-12-11",
+          intervalDays: 1,
+          ease: 2.5,
+          repetitions: 1,
+          history: Array.from({ length: 101 }, () => ({ date: "2026-12-10", rating: "good", intervalDays: 3 })),
+        },
+      },
+    ],
     ["/api/workspace/chat-order", undefined],
     ["/api/workspace/chat-order", {}],
     ["/api/workspace/chat-order", ["c1"]],

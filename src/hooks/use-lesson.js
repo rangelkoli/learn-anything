@@ -10,7 +10,7 @@ const CONTROL = 'input, textarea, select, button, a, summary, [contenteditable],
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Walks the selected answer part by part. `moves` counts the times the camera should go to the part in focus. */
-export function useLesson(chat) {
+export function useLesson(chat, { enabled = true } = {}) {
   const { state, isRunning, select, reveal } = chat
   const [moves, setMoves] = useState(0)
   const [fresh, setFresh] = useState(null) // the part writing itself right now: { id, step }
@@ -71,6 +71,7 @@ export function useLesson(chat) {
     actions.current = { next, back }
   })
   useEffect(() => {
+    if (!enabled) return
     function onKeyDown(event) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
       const control = event.target.closest?.(CONTROL)
@@ -86,7 +87,7 @@ export function useLesson(chat) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [enabled])
 
   return {
     view,

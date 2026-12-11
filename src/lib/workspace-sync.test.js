@@ -13,6 +13,7 @@ const chat = (id, projectId, exchanges = [], selectedId = exchanges.at(-1)?.id ?
   id,
   projectId,
   title: null,
+  revision: null,
   exchanges,
   selectedId,
 })
@@ -52,7 +53,7 @@ test('a new chat is PUT with all its exchanges', () => {
   const exchanges = [exchange('x'), exchange('y', 'x')]
   const next = { ...workspace, chats: [...workspace.chats, chat('c2', 'p1', exchanges, 'x')] }
   assert.deepEqual(workspaceChanges(workspace, next), [
-    { method: 'PUT', path: '/api/workspace/chats/c2', body: { projectId: 'p1', title: null, selectedId: 'x', exchanges } },
+    { method: 'PUT', path: '/api/workspace/chats/c2', body: { projectId: 'p1', title: null, selectedId: 'x', revision: null, exchanges } },
   ])
 })
 
@@ -71,7 +72,7 @@ test('an empty chat is sent in full once it has its first exchange', () => {
   const x = exchange('x')
   const asked = { ...workspace, chats: [...workspace.chats, chat('c2', 'p1', [x])] }
   assert.deepEqual(workspaceChanges({ ...workspace, chats: [...workspace.chats, blank] }, asked), [
-    { method: 'PUT', path: '/api/workspace/chats/c2', body: { projectId: 'p1', title: null, selectedId: 'x', exchanges: [x] } },
+    { method: 'PUT', path: '/api/workspace/chats/c2', body: { projectId: 'p1', title: null, selectedId: 'x', revision: null, exchanges: [x] } },
   ])
 })
 
@@ -80,12 +81,12 @@ test('a changed chat sends only the exchanges that are new or replaced', () => {
   const b = exchange('b', 'a')
   const grown = { ...workspace, chats: [{ ...first, exchanges: [a, b], selectedId: 'b' }] }
   assert.deepEqual(workspaceChanges(workspace, grown), [
-    { method: 'PUT', path: '/api/workspace/chats/c1', body: { projectId: 'p1', title: null, selectedId: 'b', exchanges: [b] } },
+    { method: 'PUT', path: '/api/workspace/chats/c1', body: { projectId: 'p1', title: null, selectedId: 'b', revision: null, exchanges: [b] } },
   ])
 
   const retried = { ...b, messages: [...b.messages, { id: 'b-a', role: 'assistant', content: 'answer' }] }
   const answered = { ...workspace, chats: [{ ...first, exchanges: [a, retried], selectedId: 'b' }] }
-  const body = { projectId: 'p1', title: null, selectedId: 'b', exchanges: [retried] }
+  const body = { projectId: 'p1', title: null, selectedId: 'b', revision: null, exchanges: [retried] }
   assert.deepEqual(workspaceChanges(grown, answered), [{ method: 'PUT', path: '/api/workspace/chats/c1', body }])
 })
 
@@ -93,14 +94,22 @@ test('a chat whose only change is selectedId sends no exchanges', () => {
   const { workspace, first } = saved()
   const next = { ...workspace, chats: [{ ...first, selectedId: null }] }
   assert.deepEqual(workspaceChanges(workspace, next), [
-    { method: 'PUT', path: '/api/workspace/chats/c1', body: { projectId: 'p1', title: null, selectedId: null, exchanges: [] } },
+    { method: 'PUT', path: '/api/workspace/chats/c1', body: { projectId: 'p1', title: null, selectedId: null, revision: null, exchanges: [] } },
   ])
 })
 
 test('a renamed chat is PUT once with its title and no exchanges', () => {
   const { workspace, first } = saved()
   const next = { ...workspace, chats: [{ ...first, title: 'Orbits' }] }
-  const body = { projectId: 'p1', title: 'Orbits', selectedId: 'a', exchanges: [] }
+  const body = { projectId: 'p1', title: 'Orbits', selectedId: 'a', revision: null, exchanges: [] }
+  assert.deepEqual(workspaceChanges(workspace, next), [{ method: 'PUT', path: '/api/workspace/chats/c1', body }])
+})
+
+test('a chat with an updated revision is PUT once with its revision and no exchanges', () => {
+  const { workspace, first } = saved()
+  const revision = { nextDate: '2026-12-14', intervalDays: 3, ease: 2.5, repetitions: 1, lastReviewedAt: '2026-12-11', history: [] }
+  const next = { ...workspace, chats: [{ ...first, revision }] }
+  const body = { projectId: 'p1', title: null, selectedId: 'a', revision, exchanges: [] }
   assert.deepEqual(workspaceChanges(workspace, next), [{ method: 'PUT', path: '/api/workspace/chats/c1', body }])
 })
 
@@ -108,7 +117,7 @@ test('a moved chat is PUT once with its new project and no exchanges', () => {
   const { general, first } = saved()
   const two = { projects: [general, project('p2', 'Physics')], chats: [first] }
   const next = { ...two, chats: [{ ...first, projectId: 'p2' }] }
-  const body = { projectId: 'p2', title: null, selectedId: 'a', exchanges: [] }
+  const body = { projectId: 'p2', title: null, selectedId: 'a', revision: null, exchanges: [] }
   assert.deepEqual(workspaceChanges(two, next), [{ method: 'PUT', path: '/api/workspace/chats/c1', body }])
 })
 
@@ -133,7 +142,7 @@ test('an empty chat that changes places sends nothing', () => {
 test('a chat moved to a place in another project is PUT, then the order is sent', () => {
   const { one, two, last, workspace } = three()
   const next = { ...workspace, chats: [one, { ...last, projectId: 'p2' }, two] }
-  const body = { projectId: 'p2', title: null, selectedId: 'c3', exchanges: [] }
+  const body = { projectId: 'p2', title: null, selectedId: 'c3', revision: null, exchanges: [] }
   assert.deepEqual(workspaceChanges(workspace, next), [
     { method: 'PUT', path: '/api/workspace/chats/c3', body },
     order('c1', 'c3', 'c2'),

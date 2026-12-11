@@ -38,9 +38,9 @@ export function workspaceChanges(prev, next) {
       .map(({ id, name }) => ({ method: 'PUT', path: projectPath(id), body: { name } })),
     ...next.chats
       .filter((chat) => isPersisted(chat) && prevChats.get(chat.id) !== chat)
-      .map(({ id, projectId, title, selectedId, exchanges }) => {
+      .map(({ id, projectId, title, selectedId, revision = null, exchanges }) => {
         const sent = new Set(prevChats.get(id)?.exchanges)
-        const body = { projectId, title, selectedId, exchanges: exchanges.filter((exchange) => !sent.has(exchange)) }
+        const body = { projectId, title, selectedId, revision, exchanges: exchanges.filter((exchange) => !sent.has(exchange)) }
         return { method: 'PUT', path: chatPath(id), body }
       }),
     ...(reordered ? [{ method: 'PUT', path: '/api/workspace/chat-order', body: { ids } }] : []),

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  Calendar,
+  CalendarPlus,
   ChevronRight,
   CornerDownRight,
   FolderInput,
@@ -12,6 +14,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   DropdownMenu,
@@ -46,6 +49,7 @@ import {
 } from '@/components/ui/sidebar'
 import { shouldSubmitOnKeyDown } from '@/lib/composer-state'
 import { outlineRows } from '@/lib/outline'
+import { createRevisionSchedule, formatShortDate, revisionStatus } from '@/lib/revision'
 import { cn } from '@/lib/utils'
 import { activeChat, chatTitle, workspaceReducer } from '@/lib/workspace-state'
 
@@ -129,7 +133,7 @@ function rowTarget(event, chats, index) {
 }
 
 /** Projects, their chats, and the active chat's branch outline. */
-export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange }) {
+export function AppSidebar({ workspace, isRunning, view, dueCount, today, onOpenCalendar, onOpenChat, dispatch, onSelectExchange }) {
   const { isMobile, setOpenMobile } = useSidebar()
   // null | { kind: 'newProject' } | { kind: 'project', id } | { kind: 'chat', id }
   const [editing, setEditing] = useState(null)
@@ -177,8 +181,7 @@ export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange })
   }
 
   function openChat(chat) {
-    if (chat.id !== active.id) dispatch({ type: 'openChat', id: chat.id })
-    else if (chat.exchanges.length > 0) onSelectExchange(chat.exchanges[0].id)
+    onOpenChat(chat.id)
     closeSheet()
   }
 
@@ -235,6 +238,24 @@ export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange })
             <SidebarMenuButton variant="outline" onClick={() => newChat(active.projectId)}>
               <Plus />
               <span>New chat</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={view === 'calendar'}
+              aria-current={view === 'calendar' ? 'page' : undefined}
+              onClick={() => {
+                onOpenCalendar()
+                closeSheet()
+              }}
+            >
+              <Calendar />
+              <span className="flex-1 truncate">Revision calendar</span>
+              {dueCount > 0 && (
+                <Badge variant="secondary" className="ml-auto">
+                  {dueCount}
+                </Badge>
+              )}
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -321,8 +342,10 @@ export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange })
                       <SidebarMenu>
                         {chats.map((chat, index) => {
                           const isActive = chat.id === active.id
+                          const rowActive = view === 'chat' && isActive
                           const title = chatTitle(chat)
                           const persisted = chat.exchanges.length > 0
+                          const revStatus = persisted ? revisionStatus(chat.revision, today) : 'unscheduled'
                           const line =
                             target?.beforeId === chat.id
                               ? '-top-px'
@@ -348,8 +371,8 @@ export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange })
                                 <>
                                   <SidebarMenuButton
                                     asChild
-                                    isActive={isActive}
-                                    aria-current={isActive ? 'true' : undefined}
+                                    isActive={rowActive}
+                                    aria-current={rowActive ? 'true' : undefined}
                                     title={title}
                                   >
                                     <a
@@ -368,6 +391,16 @@ export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange })
                                       onDragEnd={() => setDrag(null)}
                                     >
                                       <span className="flex-1 truncate">{title}</span>
+                                      {persisted && (revStatus === 'overdue' || revStatus === 'due') && !(isActive && isRunning) && (
+                                        <span
+                                          aria-label={revStatus === 'overdue' ? 'Revision overdue' : 'Revision due today'}
+                                          title={revStatus === 'overdue' ? 'Revision overdue' : 'Revision due today'}
+                                          className={cn(
+                                            'size-1.5 shrink-0 rounded-full',
+                                            revStatus === 'overdue' ? 'bg-[var(--marker-red)]' : 'bg-[var(--marker-blue)]',
+                                          )}
+                                        />
+                                      )}
                                       {isActive && isRunning && (
                                         <LoaderCircle aria-label="Answering" className="animate-spin text-muted-foreground" />
                                       )}
@@ -424,6 +457,31 @@ export function AppSidebar({ workspace, isRunning, dispatch, onSelectExchange })
                                               </DropdownMenuSubContent>
                                             </DropdownMenuPortal>
                                           </DropdownMenuSub>
+                                        )}
+                                        <DropdownMenuSeparator />
+                                        {chat.revision ? (
+                                          <DropdownMenuItem
+                                            onSelect={() => {
+                                              onOpenCalendar(chat.revision.nextDate)
+                                              closeSheet()
+                                            }}
+                                          >
+                                            <Calendar />
+                                            Revision: {formatShortDate(chat.revision.nextDate, today)}
+                                          </DropdownMenuItem>
+                                        ) : (
+                                          <DropdownMenuItem
+                                            onSelect={() =>
+                                              dispatch({
+                                                type: 'setRevision',
+                                                id: chat.id,
+                                                revision: createRevisionSchedule(today),
+                                              })
+                                            }
+                                          >
+                                            <CalendarPlus />
+                                            Schedule revision
+                                          </DropdownMenuItem>
                                         )}
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem variant="destructive" onSelect={() => deleteChat(chat)}>

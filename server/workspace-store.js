@@ -17,7 +17,8 @@ const SCHEMA = `
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     selected_id TEXT,
     title TEXT,
-    position INTEGER
+    position INTEGER,
+    revision TEXT
   );
   CREATE TABLE IF NOT EXISTS exchanges (
     id TEXT PRIMARY KEY,
@@ -43,6 +44,7 @@ export function openWorkspaceStore(filename) {
   db.exec(SCHEMA)
   ensureColumn(db, "chats", "title", "TEXT")
   ensureColumn(db, "chats", "position", "INTEGER")
+  ensureColumn(db, "chats", "revision", "TEXT")
   ensureColumn(db, "exchanges", "parent_step", "INTEGER")
   ensureColumn(db, "exchanges", "step", "INTEGER")
 
@@ -50,7 +52,7 @@ export function openWorkspaceStore(filename) {
   // A chat never ordered by hand has no position and reads after the ordered ones, in creation order:
   // the end of the list, which is where the client puts a new chat.
   const selectChats = db.prepare(
-    "SELECT id, project_id, selected_id, title FROM chats ORDER BY position IS NULL, position, rowid",
+    "SELECT id, project_id, selected_id, title, revision FROM chats ORDER BY position IS NULL, position, rowid",
   )
   const selectExchanges = db.prepare(
     "SELECT id, chat_id, parent_id, thread_id, messages, parent_step, step FROM exchanges ORDER BY rowid",
@@ -59,9 +61,9 @@ export function openWorkspaceStore(filename) {
     "INSERT INTO projects (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name",
   )
   const upsertChat = db.prepare(
-    `INSERT INTO chats (id, project_id, selected_id, title) VALUES (?, ?, ?, ?)
+    `INSERT INTO chats (id, project_id, selected_id, title, revision) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, selected_id = excluded.selected_id,
-       title = excluded.title`,
+       title = excluded.title, revision = excluded.revision`,
   )
   const upsertExchange = db.prepare(
     `INSERT INTO exchanges (id, chat_id, parent_id, thread_id, messages, parent_step, step) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -83,6 +85,7 @@ export function openWorkspaceStore(filename) {
           id: chat.id,
           projectId: chat.project_id,
           title: chat.title,
+          revision: chat.revision ? JSON.parse(chat.revision) : null,
           exchanges: (exchanges.get(chat.id) ?? []).map((row) => ({
             id: row.id,
             parentId: row.parent_id,
@@ -102,10 +105,10 @@ export function openWorkspaceStore(filename) {
       removeProject.run(id)
     },
     /** `exchanges` holds only the new or changed ones; the chat's other exchanges stay as they are. */
-    putChat(id, { projectId, title, selectedId, exchanges }) {
+    putChat(id, { projectId, title, selectedId, revision = null, exchanges }) {
       db.exec("BEGIN")
       try {
-        upsertChat.run(id, projectId, selectedId, title)
+        upsertChat.run(id, projectId, selectedId, title, revision ? JSON.stringify(revision) : null)
         for (const exchange of exchanges) {
           const { parentId, threadId, messages, parentStep = null, step = null } = exchange
           upsertExchange.run(exchange.id, id, parentId, threadId, JSON.stringify(messages), parentStep, step)
