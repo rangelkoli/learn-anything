@@ -63,7 +63,7 @@ export function ExplorableDiagram({ title, parts = [] }) {
       <figcaption className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-semibold">{renderInlineMath(title)}</span>
         {parts.length > 0 && (
-          <span className="text-xs text-muted-foreground">Click a part to explore</span>
+          <span className="text-xs text-muted-foreground">Select a part</span>
         )}
       </figcaption>
 

@@ -330,10 +330,10 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
   if (index.dueToday.length > 0) subtitleParts.push(`${index.dueToday.length} due today`)
   const subtitle =
     !hasAnyTopics
-      ? 'Start a topic to begin spaced repetition'
+      ? 'No topics yet'
       : subtitleParts.length > 0
         ? subtitleParts.join(' · ')
-        : 'All caught up for today'
+        : 'Nothing due today'
 
   return (
     <div data-slot="revision-calendar" className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -406,7 +406,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             {index.overdue.length}
           </span>
           <span className="text-xs text-muted-foreground">
-            {index.overdue.length > 0 ? `Oldest: ${formatShortDate(index.overdue[0].revision.nextDate, today)}` : 'Nothing missed'}
+            {index.overdue.length > 0 ? `Oldest: ${formatShortDate(index.overdue[0].revision.nextDate, today)}` : 'None overdue'}
           </span>
         </button>
 
@@ -428,7 +428,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             {index.dueToday.length}
           </span>
           <span className="text-xs text-muted-foreground">
-            {index.dueToday.length > 0 ? 'Ready for recall' : 'Clear for today'}
+            {index.dueToday.length > 0 ? 'Due for review' : 'Nothing due'}
           </span>
         </button>
 
@@ -463,7 +463,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             {monthRevised}
           </span>
           <span className="text-xs text-muted-foreground">
-            {monthRevised === 1 ? '1 completed session' : `${monthRevised} completed sessions`}
+            {monthRevised === 1 ? '1 review' : `${monthRevised} reviews`}
           </span>
         </div>
       </section>
@@ -472,7 +472,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
         <span>{days.filter(Boolean).length} of the last 7 days revised</span>
         <div className="flex grow gap-1.5 max-sm:order-last max-sm:w-full" aria-hidden="true">
           {days.map((done, i) => (
-            <span key={i} className={cn('h-1.5 flex-1 rounded-full', done ? 'bg-emerald-400' : 'bg-muted')} />
+            <span key={i} className={cn('h-1.5 flex-1 rounded-full', done ? 'bg-[var(--marker-green)]' : 'bg-muted')} />
           ))}
         </div>
         <span className="ml-auto font-medium text-foreground">{streak}-day streak</span>
@@ -484,13 +484,13 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             <CalendarIcon aria-hidden="true" className="size-5" />
           </div>
           <div className="max-w-md space-y-1">
-            <h3 className="text-base font-medium text-foreground">Your revision schedule starts with your first topic</h3>
+            <h3 className="text-base font-medium text-foreground">No topics scheduled yet</h3>
             <p className="text-sm text-muted-foreground">
-              Every topic you explore is automatically scheduled for spaced repetition (1d → 3d → 7d → 14d → 30d+) so you recall ideas right before they fade.
+              New chats are scheduled for review automatically (1d, 3d, 7d, 14d, 30d).
             </p>
           </div>
           <Button type="button" className="mt-1" onClick={onStartNewChat}>
-            Start learning a topic
+            New chat
           </Button>
         </section>
       ) : (
@@ -541,7 +541,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
                     className={cn(
                       'flex min-h-14 flex-col items-stretch p-1.5 text-left transition-colors outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer sm:min-h-20 sm:p-2',
                       cell.inMonth ? 'bg-card hover:bg-accent' : 'bg-background hover:bg-muted',
-                      isSelected && 'bg-primary/10 ring-2 ring-inset ring-primary/65',
+                      isSelected && 'bg-accent/70 ring-2 ring-inset ring-foreground/30',
                     )}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -754,11 +754,10 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             )}
 
             {!showOverdueSection && selectedBucket.due.length === 0 && selectedBucket.completed.length === 0 && (
-              <div className="rounded-xl bg-card px-4 py-5 text-center">
-                <CalendarPlus aria-hidden="true" className="mx-auto mb-2 size-7 text-violet-400" />
+              <div className="rounded-xl border border-dashed bg-card/60 px-4 py-6 text-center">
                 <p className="text-sm font-medium text-foreground">No revisions {selectedDate === today ? 'today' : 'on ' + formatShortDate(selectedDate, today)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {index.unscheduled.length ? 'Schedule a topic below or choose another day.' : 'Choose a highlighted day to review a topic.'}
+                  {index.unscheduled.length ? 'Schedule a topic below or pick another day.' : 'Pick a marked day to review a topic.'}
                 </p>
               </div>
             )}
