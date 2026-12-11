@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeChat, chatTitle, hydrateWorkspace, initialWorkspace, workspaceReducer } from './workspace-state.js'
+import { activeChat, chatLabels, chatTitle, hydrateWorkspace, initialWorkspace, workspaceReducer } from './workspace-state.js'
 
 const run = (workspace, ...actions) => actions.reduce(workspaceReducer, workspace)
 const exchange = (id) => ({
@@ -393,4 +393,10 @@ test('setRevisions updates multiple persisted chats in one pass and skips unchan
   assert.equal(updated.chats[1].revision, revB)
   assert.equal(updated.chats[2].revision, null)
   assert.equal(run(updated, { type: 'setRevisions', entries: [{ id: first, revision: revA }] }), updated)
+})
+
+test('chat labels shorten requests, distinguish repeated topics and respect manual names', () => {
+  const exchanges = [{ messages: [{ content: 'Show an explorable diagram of the quadratic formula and its parts, then quiz me.' }] }]
+  const chats = [{ id: 'a', exchanges }, { id: 'b', exchanges }, { id: 'c', title: 'My notes', exchanges }]
+  assert.deepEqual([...chatLabels(chats).values()], ['Quadratic formula', 'Quadratic formula · 2', 'My notes'])
 })

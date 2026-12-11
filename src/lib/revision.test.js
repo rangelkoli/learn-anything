@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  revisionActivity,
   addDays,
   buildCalendarIndex,
   completeRevision,
@@ -228,4 +229,18 @@ test('buildCalendarIndex groups overdue, due, upcoming, completed, unscheduled, 
   assert.equal(physicsOnly.upcoming.length, 1)
   assert.equal(physicsOnly.upcomingWeekCount, 0)
   assert.equal(monthCompletedCount(physicsOnly.byDate, 2026, 12), 1)
+})
+
+test('activity counts revised days once and keeps the streak until today ends', () => {
+  const byDate = new Map([
+    ['2026-12-30', { completed: [{}] }],
+    ['2026-12-31', { completed: [{}, {}] }],
+    ['2027-01-01', { completed: [] }],
+  ])
+  assert.deepEqual(revisionActivity(byDate, '2027-01-01'), {
+    days: [false, false, false, false, true, true, false],
+    streak: 2,
+  })
+  assert.equal(revisionActivity(byDate, '2027-01-02').streak, 0)
+  assert.equal(revisionActivity(byDate, '2026-12-31').streak, 2)
 })

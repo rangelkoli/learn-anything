@@ -1,4 +1,4 @@
-import { textOf } from './outline.js'
+import { chatLabels } from './workspace-state.js'
 
 /**
  * @typedef {'again' | 'hard' | 'good' | 'easy'} RevisionRating
@@ -32,7 +32,6 @@ const EASE_DELTA = { again: -0.2, hard: -0.15, good: 0, easy: 0.15 }
 
 const pad2 = (value) => String(value).padStart(2, '0')
 const formatUtcParts = (date) => `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`
-const titleOf = (chat) => chat.title || textOf(chat.exchanges[0]?.messages[0]?.content) || 'New chat'
 
 /** Checks whether `value` is a valid `YYYY-MM-DD` calendar date. */
 export function isValidDateKey(value) {
@@ -258,6 +257,7 @@ const byNextDateAsc = (a, b) => a.revision.nextDate.localeCompare(b.revision.nex
 
 /** Indexes persisted workspace chats into due/overdue/upcoming queues and a date lookup map. */
 export function buildCalendarIndex(workspace, today, { projectId = null } = {}) {
+  const labels = chatLabels(workspace.chats)
   const projectNames = new Map(workspace.projects.map((project) => [project.id, project.name]))
   const scheduled = []
   const unscheduled = []
@@ -270,7 +270,7 @@ export function buildCalendarIndex(workspace, today, { projectId = null } = {}) 
     if (chat.exchanges.length === 0) continue
     if (projectId !== null && chat.projectId !== projectId) continue
 
-    const title = titleOf(chat)
+    const title = labels.get(chat.id)
     const projectName = projectNames.get(chat.projectId) ?? 'General'
     const revision = chat.revision ?? null
     const status = revisionStatus(revision, today)
@@ -326,4 +326,16 @@ export function monthCompletedCount(byDate, year, month) {
     if (date.startsWith(prefix)) count += bucket.completed.length
   }
   return count
+}
+
+export function revisionActivity(byDate, today) {
+  const revised = (date) => Boolean(byDate.get(date)?.completed.length)
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map(revised)
+  let streak = 0
+  let date = revised(today) ? today : addDays(today, -1)
+  while (revised(date)) {
+    streak++
+    date = addDays(date, -1)
+  }
+  return { days, streak }
 }
