@@ -252,7 +252,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
     <Sidebar>
       <SidebarHeader>
         <div className="flex h-10 items-center justify-between px-2">
-          <h1 className="flex items-center gap-2 font-medium"><Brand className="size-5 shrink-0" />Learn Anything</h1>
+          <h1 className="flex items-center gap-2 font-medium"><Brand className="size-6 shrink-0" />Learn Anything</h1>
           <SidebarTrigger />
         </div>
         <SidebarMenu>

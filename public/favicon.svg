@@ -1,8 +1,5 @@
-<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <style>
-    path { stroke: #18181b; }
-    @media (prefers-color-scheme: dark) { path { stroke: #f4f4f5; } }
-  </style>
-  <path d="M12 7v14" />
-  <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-</svg>
+    <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="currentColor">
+      <path d="M3 11q12 0 19 7v25Q15 36 3 36Z" fill="#8771f7" />
+      <path d="M45 11q-12 0-19 7v25q7-7 19-7Z" fill="#bbaaff" />
+      <path d="M24 0q1 9 8 10-7 1-8 8-1-7-8-8 7-1 8-10" fill="#e2d9ff" />
+    </svg>
