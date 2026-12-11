@@ -1,7 +1,7 @@
 import "@copilotkit/react-core/v2/styles.css"
 import { Suspense, lazy, use, useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { flushSync } from "react-dom"
-import { Calendar } from "lucide-react"
+import { Brand } from "@/components/brand"
+import { Calendar, History, ArrowRight, SquarePen, MessageCircle } from "lucide-react"
 import { CopilotKitProvider } from "@copilotkit/react-core/v2"
 import { cn } from "cn"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { LessonBar } from "@/components/lesson-bar"
 import { useBranchingChat } from "@/hooks/use-branching-chat"
+import { useLocalPreference } from "@/hooks/use-local-preference"
 import { useLesson } from "@/hooks/use-lesson"
 import { a2uiTheme } from "@/lib/a2ui-theme"
 import { learnAnythingUI } from "@/lib/genui"
@@ -20,9 +21,9 @@ import { DEFAULT_CHAT_SELECTION } from "@/lib/chat-agents"
 import { ChatSelectionContext } from "@/lib/chat-agent-context"
 import { MARKER_FONT, plainText, readAnswer } from "@/lib/board"
 import { askedStep } from "@/lib/lesson"
-import { textOf } from "@/lib/outline"
+import { textOf, topicTitle } from "@/lib/outline"
 import { createRevisionSchedule, localDateKey, revisionStatus } from "@/lib/revision"
-import { activeChat, hydrateWorkspace, workspaceReducer } from "@/lib/workspace-state"
+import { activeChat, chatLabels, hydrateWorkspace, workspaceReducer } from "@/lib/workspace-state"
 import { createSaver, loadWorkspace, sendChange } from "@/lib/workspace-sync"
 
 // Started with the module, so the request is already under way when React first renders.
@@ -38,13 +39,6 @@ document.fonts.load(MARKER_FONT)
 const Whiteboard = lazy(() => import("@/components/whiteboard"))
 const BranchColumn = lazy(() => import("@/components/branch-column").then((module) => ({ default: module.BranchColumn })))
 
-const STARTER_SUGGESTIONS = [
-  "How do black holes form?",
-  "Explain compound interest",
-  "Why did the Roman Empire fall?",
-  "Quiz me on the solar system",
-]
-
 const BOARD_QUERY = "(min-width: 768px) and (pointer: fine)"
 
 function useMediaQuery(query) {
@@ -58,15 +52,10 @@ function useMediaQuery(query) {
   )
 }
 
-function withViewTransition(update) {
-  if (!document.startViewTransition) return update()
-  document.startViewTransition(() => flushSync(update))
-}
-
 /** What the next question is about, for the hint above the question box. */
 function askingAbout(exchange, step, isRunning) {
-  if (step === null) return textOf(exchange.messages[0]?.content)
-  return `part ${step}: ${plainText(readAnswer(exchange, isRunning).chunks[step - 1]?.text ?? "")}`
+  if (step === null) return topicTitle(textOf(exchange.messages[0]?.content))
+  return `Part ${step} › ${topicTitle(plainText(readAnswer(exchange, isRunning).chunks[step - 1]?.text ?? ""))}`
 }
 
 function useToday() {
@@ -121,8 +110,16 @@ function LearnAnythingWorkspace({ saved }) {
   )
   const selected = state.exchanges.find((exchange) => exchange.id === state.selectedId)
   const empty = state.exchanges.length === 0
+  const [lastChat, setLastChat] = useLocalPreference("learn.lastChatId", "")
+  useEffect(() => {
+    if (empty) return
+    setLastChat(workspace.activeChatId)
+  }, [empty, workspace.activeChatId, setLastChat])
+  const labels = useMemo(() => chatLabels(workspace.chats), [workspace.chats])
+  const recent = workspace.chats.find((entry) => entry.id === lastChat && entry.exchanges.length)
+    ?? workspace.chats.findLast((entry) => entry.exchanges.length)
   const asked = lesson.view ? askedStep(lesson.view) : null
-  const submit = (text) => (empty ? withViewTransition(() => send(text)) : send(text, asked))
+  const submit = (text) => (empty ? send(text) : send(text, asked))
 
   // A streaming answer replaces its exchange on every token; waiting for the run to end writes it once.
   useEffect(() => {
@@ -131,17 +128,11 @@ function LearnAnythingWorkspace({ saved }) {
 
   function dispatchWorkspace(action) {
     const next = workspaceReducer(workspace, action)
-    const apply = () => {
-      setStored(next)
-      if (action.type === "newChat" || action.type === "openChat") setView("chat")
-      if (next.activeChatId === workspace.activeChatId) return
-      chat.open(activeChat(next))
-      // A reopened chat shows the part it was left on, not its newest answer.
-      lesson.show()
-    }
-    // The composer travels whenever the screen flips between the start screen and a conversation.
-    if ((activeChat(next).exchanges.length === 0) === empty) apply()
-    else withViewTransition(apply)
+    setStored(next)
+    if (action.type === "newChat" || action.type === "openChat") setView("chat")
+    if (next.activeChatId === workspace.activeChatId) return
+    chat.open(activeChat(next))
+    lesson.show()
   }
 
   function openCalendar(date = null) {
@@ -173,6 +164,7 @@ function LearnAnythingWorkspace({ saved }) {
     <>
       <AppSidebar
         workspace={workspace}
+        labels={labels}
         isRunning={isRunning}
         view={view}
         dueCount={dueCount}
@@ -199,12 +191,12 @@ function LearnAnythingWorkspace({ saved }) {
                 size="sm"
                 onClick={() => (view === "calendar" ? setView("chat") : openCalendar())}
               >
-                <Calendar aria-hidden="true" />
-                <span>Calendar</span>
+                {view === "calendar" ? <MessageCircle /> : <Calendar />}
+                <span className="max-md:sr-only">{view === "calendar" ? "Back to chat" : "Calendar"}</span>
                 {dueCount > 0 && <Badge variant="secondary">{dueCount}</Badge>}
               </Button>
               <Button variant="ghost" size="sm" onClick={startOver}>
-                New chat
+                <SquarePen /><span className="max-md:sr-only">New chat</span>
               </Button>
             </div>
           </header>
@@ -222,7 +214,7 @@ function LearnAnythingWorkspace({ saved }) {
             />
           </div>
         ) : (
-          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div className={cn("relative flex min-h-0 flex-1 flex-col", empty && "welcome overflow-y-auto")}>
           {!empty && (
             <Suspense fallback={<div className="flex-1" />}>
               {wide ? (
@@ -237,13 +229,16 @@ function LearnAnythingWorkspace({ saved }) {
             data-slot="board-dock"
             className={cn(
               "pointer-events-none z-20 flex flex-col gap-2",
-              empty ? "m-auto w-full pb-[14dvh]" : "absolute inset-x-0 bottom-0",
+              empty ? "m-auto w-full py-8" : "shrink-0",
             )}
           >
             {empty && (
-              <h2 className="px-4 pb-5 text-center text-3xl font-medium tracking-tight text-balance sm:text-4xl">
-                What do you want to learn?
-              </h2>
+              <>
+                <Brand className="welcome-mark mx-auto mb-2 size-14" />
+                <h2 className="px-4 pb-5 text-center text-3xl font-medium tracking-tight text-balance sm:text-4xl">
+                  What do you want to learn?
+                </h2>
+              </>
             )}
             {state.status.type === "error" && (
               <div className="mx-auto w-full max-w-3xl px-4">
@@ -267,19 +262,16 @@ function LearnAnythingWorkspace({ saved }) {
               replyingTo={selected ? askingAbout(selected, asked, isRunning) : undefined}
               onShowReplyContext={wide ? lesson.show : undefined}
             />
-            {empty && (
-              <div className="pointer-events-auto mx-auto flex max-w-3xl flex-wrap justify-center gap-2 px-4 pt-3">
-                {STARTER_SUGGESTIONS.map((suggestion) => (
-                  <Button
-                    key={suggestion}
-                    variant="outline"
-                    className="h-9 rounded-full px-3.5 font-normal text-muted-foreground hover:text-foreground"
-                    onClick={() => submit(suggestion)}
-                  >
-                    {suggestion}
-                  </Button>
-                ))}
-              </div>
+            {empty && recent && (
+              <button
+                className="pointer-events-auto mx-auto mt-4 flex max-w-[90%] items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                onClick={() => openChatView(recent.id)}
+              >
+                <History className="size-4 shrink-0" />
+                <span className="shrink-0">Continue learning</span>
+                <span className="truncate text-violet-700 dark:text-violet-300">{labels.get(recent.id)}</span>
+                <ArrowRight className="size-4 shrink-0" />
+              </button>
             )}
           </div>
         </div>
@@ -314,6 +306,7 @@ export default function App() {
   const selectionContext = useMemo(() => ({ selection, setSelection }), [selection])
   return (
     <CopilotKitProvider
+      enableInspector={import.meta.env.DEV && import.meta.env.VITE_INSPECTOR === "true"}
       runtimeUrl="/api/copilotkit"
       generativeUI={{ ui: learnAnythingUI, theme: a2uiTheme }}
       properties={selection}

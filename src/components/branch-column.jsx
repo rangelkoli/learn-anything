@@ -22,8 +22,8 @@ export function BranchColumn({ chat, lesson }) {
   }, [moves, state.selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div ref={ref} className="whiteboard min-h-0 flex-1 scroll-pb-72 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col divide-y px-4 pb-72">
+    <div ref={ref} className="whiteboard min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-3xl flex-col divide-y px-4 pb-4">
         {path.map((exchange) => {
           const { id } = exchange
           const selected = id === state.selectedId

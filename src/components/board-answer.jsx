@@ -22,7 +22,7 @@ function MarkerLoop() {
 
 const Note = memo(function Note({ text }) {
   return (
-    <div className="board-note">
+    <div className="board-note" data-kind={text.match(/^(?:#+ |\*\*)?(example|key takeaway|takeaway)\b/i)?.[1].toLowerCase()}>
       <Streamdown mode="static" rehypePlugins={BOARD_REHYPE_PLUGINS}>
         {text}
       </Streamdown>
