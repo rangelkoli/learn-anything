@@ -1,11 +1,14 @@
 import "@copilotkit/react-core/v2/styles.css"
 import { Suspense, lazy, use, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
+import { Calendar } from "lucide-react"
 import { CopilotKitProvider } from "@copilotkit/react-core/v2"
 import { cn } from "cn"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Composer } from "@/components/composer"
+import { RevisionCalendar } from "@/components/revision-calendar"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { LessonBar } from "@/components/lesson-bar"
@@ -18,6 +21,7 @@ import { ChatSelectionContext } from "@/lib/chat-agent-context"
 import { MARKER_FONT, plainText, readAnswer } from "@/lib/board"
 import { askedStep } from "@/lib/lesson"
 import { textOf } from "@/lib/outline"
+import { createRevisionSchedule, localDateKey, revisionStatus } from "@/lib/revision"
 import { activeChat, hydrateWorkspace, workspaceReducer } from "@/lib/workspace-state"
 import { createSaver, loadWorkspace, sendChange } from "@/lib/workspace-sync"
 
@@ -65,18 +69,55 @@ function askingAbout(exchange, step, isRunning) {
   return `part ${step}: ${plainText(readAnswer(exchange, isRunning).chunks[step - 1]?.text ?? "")}`
 }
 
+function useToday() {
+  const [today, setToday] = useState(() => localDateKey())
+  useEffect(() => {
+    const refresh = () => {
+      const next = localDateKey()
+      setToday((prev) => (prev === next ? prev : next))
+    }
+    const now = new Date()
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1)
+    const timer = setTimeout(refresh, Math.max(1000, nextMidnight.getTime() - now.getTime()))
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh()
+    }
+    window.addEventListener("focus", refresh)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("focus", refresh)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [today])
+  return today
+}
+
 function LearnAnythingWorkspace({ saved }) {
   const chat = useBranchingChat()
   const { state, isRunning, send, stop, retry } = chat
   const wide = useMediaQuery(BOARD_QUERY)
   const sidebar = useSidebar()
-  const lesson = useLesson(chat)
+  const today = useToday()
+  const [view, setView] = useState("chat")
+  const [calendarDate, setCalendarDate] = useState(null)
+  const lesson = useLesson(chat, { enabled: view === "chat" })
   // The hook owns the active chat's live tree; `stored` owns the rest. The workspace is the two put together.
   const [stored, setStored] = useState(() => hydrateWorkspace(saved))
   const [save] = useState(() => createSaver(saved, sendChange))
+  const defaultRevision = useMemo(() => createRevisionSchedule(today), [today])
   const workspace = useMemo(
-    () => workspaceReducer(stored, { type: "save", exchanges: state.exchanges, selectedId: state.selectedId }),
-    [stored, state.exchanges, state.selectedId],
+    () => workspaceReducer(stored, { type: "save", exchanges: state.exchanges, selectedId: state.selectedId, defaultRevision }),
+    [stored, state.exchanges, state.selectedId, defaultRevision],
+  )
+  const dueCount = useMemo(
+    () =>
+      workspace.chats.reduce((count, entry) => {
+        if (entry.exchanges.length === 0) return count
+        const status = revisionStatus(entry.revision, today)
+        return status === "overdue" || status === "due" ? count + 1 : count
+      }, 0),
+    [workspace.chats, today],
   )
   const selected = state.exchanges.find((exchange) => exchange.id === state.selectedId)
   const empty = state.exchanges.length === 0
@@ -92,6 +133,7 @@ function LearnAnythingWorkspace({ saved }) {
     const next = workspaceReducer(workspace, action)
     const apply = () => {
       setStored(next)
+      if (action.type === "newChat" || action.type === "openChat") setView("chat")
       if (next.activeChatId === workspace.activeChatId) return
       chat.open(activeChat(next))
       // A reopened chat shows the part it was left on, not its newest answer.
@@ -102,6 +144,28 @@ function LearnAnythingWorkspace({ saved }) {
     else withViewTransition(apply)
   }
 
+  function openCalendar(date = null) {
+    setCalendarDate(date ?? today)
+    setView("calendar")
+  }
+
+  function openChatView(chatId) {
+    if (chatId !== workspace.activeChatId) {
+      dispatchWorkspace({ type: "openChat", id: chatId })
+      return
+    }
+    if (view !== "chat") {
+      setView("chat")
+      lesson.show()
+      return
+    }
+    const current = activeChat(workspace)
+    if (current.exchanges.length > 0) {
+      chat.select(current.exchanges[0].id)
+      lesson.show()
+    }
+  }
+
   const startOver = () =>
     dispatchWorkspace({ type: "newChat", id: crypto.randomUUID(), projectId: activeChat(workspace).projectId })
 
@@ -110,8 +174,14 @@ function LearnAnythingWorkspace({ saved }) {
       <AppSidebar
         workspace={workspace}
         isRunning={isRunning}
+        view={view}
+        dueCount={dueCount}
+        today={today}
+        onOpenCalendar={openCalendar}
+        onOpenChat={openChatView}
         dispatch={dispatchWorkspace}
         onSelectExchange={(id) => {
+          setView("chat")
           chat.select(id)
           lesson.show()
         }}
@@ -123,13 +193,36 @@ function LearnAnythingWorkspace({ saved }) {
               <SidebarTrigger />
               <h1 className="font-medium">Learn Anything</h1>
             </div>
-            <Button variant="ghost" onClick={startOver}>
-              New chat
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant={view === "calendar" ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => (view === "calendar" ? setView("chat") : openCalendar())}
+              >
+                <Calendar aria-hidden="true" />
+                <span>Calendar</span>
+                {dueCount > 0 && <Badge variant="secondary">{dueCount}</Badge>}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={startOver}>
+                New chat
+              </Button>
+            </div>
           </header>
         )}
 
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        {view === "calendar" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <RevisionCalendar
+              workspace={workspace}
+              today={today}
+              initialDate={calendarDate}
+              onOpenChat={openChatView}
+              onStartNewChat={startOver}
+              dispatch={dispatchWorkspace}
+            />
+          </div>
+        ) : (
+          <div className="relative flex min-h-0 flex-1 flex-col">
           {!empty && (
             <Suspense fallback={<div className="flex-1" />}>
               {wide ? (
@@ -190,6 +283,7 @@ function LearnAnythingWorkspace({ saved }) {
             )}
           </div>
         </div>
+        )}
       </SidebarInset>
     </>
   )

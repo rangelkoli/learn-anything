@@ -29,7 +29,9 @@ test("a project with a chat and two exchanges reads back in order", () => {
   const store = storeWithChat()
   assert.deepEqual(store.read(), {
     projects: [{ id: "p1", name: "General" }],
-    chats: [{ id: "c1", projectId: "p1", title: null, exchanges: [exchange("a"), exchange("b", "a")], selectedId: "b" }],
+    chats: [
+      { id: "c1", projectId: "p1", title: null, revision: null, exchanges: [exchange("a"), exchange("b", "a")], selectedId: "b" },
+    ],
   })
 })
 
@@ -142,7 +144,7 @@ test("deleting a chat removes its exchanges and nothing else", () => {
   store.deleteChat("c1")
   assert.deepEqual(store.read(), {
     projects: [{ id: "p1", name: "General" }],
-    chats: [{ id: "c2", projectId: "p1", title: null, exchanges: [exchange("x")], selectedId: "x" }],
+    chats: [{ id: "c2", projectId: "p1", title: null, revision: null, exchanges: [exchange("x")], selectedId: "x" }],
   })
 })
 
@@ -188,7 +190,7 @@ test("a store reopened on the same file sees the data", (t) => {
   second.close()
 })
 
-test("a database from before titles, positions and parts gains the columns and keeps its rows in order", (t) => {
+test("a database from before titles, positions, revisions and parts gains the columns and keeps its rows in order", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-store-"))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const filename = path.join(dir, "workspace.db")
@@ -215,23 +217,67 @@ test("a database from before titles, positions and parts gains the columns and k
   `)
   old.close()
 
+  const revision = {
+    nextDate: "2026-12-14",
+    intervalDays: 3,
+    ease: 2.5,
+    repetitions: 1,
+    lastReviewedAt: "2026-12-11",
+    history: [{ date: "2026-12-11", rating: "good", intervalDays: 3 }],
+  }
   const store = openWorkspaceStore(filename)
   const untouched = { id: "a", parentId: null, threadId: "t", messages: [], parentStep: null, step: null }
   assert.deepEqual(store.read().chats, [
-    { id: "c1", projectId: "p1", title: null, exchanges: [untouched], selectedId: null },
-    { id: "c0", projectId: "p1", title: null, exchanges: [], selectedId: null },
+    { id: "c1", projectId: "p1", title: null, revision: null, exchanges: [untouched], selectedId: null },
+    { id: "c0", projectId: "p1", title: null, revision: null, exchanges: [], selectedId: null },
   ])
-  store.putChat("c1", { projectId: "p1", title: "Orbits", selectedId: null, exchanges: [] })
+  store.putChat("c1", { projectId: "p1", title: "Orbits", revision, selectedId: null, exchanges: [] })
   store.orderChats(["c0", "c1"])
   store.close()
 
   const reopened = openWorkspaceStore(filename)
   assert.deepEqual(
-    reopened.read().chats.map(({ id, title }) => ({ id, title })),
+    reopened.read().chats.map(({ id, title, revision: rev }) => ({ id, title, revision: rev })),
     [
-      { id: "c0", title: null },
-      { id: "c1", title: "Orbits" },
+      { id: "c0", title: null, revision: null },
+      { id: "c1", title: "Orbits", revision },
     ],
   )
   reopened.close()
+})
+
+test("a chat's revision schedule can be stored, updated, and cleared without disturbing exchanges or order", () => {
+  const store = storeWithChat()
+  store.putChat("c2", { projectId: "p1", title: null, selectedId: null, exchanges: [] })
+  store.orderChats(["c2", "c1"])
+
+  const initial = {
+    nextDate: "2026-12-12",
+    intervalDays: 1,
+    ease: 2.5,
+    repetitions: 0,
+    lastReviewedAt: null,
+    history: [],
+  }
+  store.putChat("c1", { projectId: "p1", title: null, revision: initial, selectedId: "b", exchanges: [] })
+  assert.deepEqual(store.read().chats[1].revision, initial)
+  assert.equal(store.read().chats[1].exchanges.length, 2)
+
+  const updated = {
+    nextDate: "2026-12-15",
+    intervalDays: 3,
+    ease: 2.5,
+    repetitions: 1,
+    lastReviewedAt: "2026-12-12",
+    history: [{ date: "2026-12-12", rating: "good", intervalDays: 3 }],
+  }
+  store.putChat("c1", { projectId: "p1", title: null, revision: updated, selectedId: "b", exchanges: [] })
+  assert.deepEqual(store.read().chats[1].revision, updated)
+
+  store.putChat("c1", { projectId: "p1", title: null, revision: null, selectedId: "b", exchanges: [] })
+  assert.equal(store.read().chats[1].revision, null)
+  assert.deepEqual(
+    store.read().chats.map((each) => each.id),
+    ["c2", "c1"],
+  )
 })

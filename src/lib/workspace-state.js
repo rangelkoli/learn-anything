@@ -2,12 +2,13 @@ import { textOf } from './outline.js'
 
 /**
  * @typedef {import('./chat-state.js').Exchange} Exchange
+ * @typedef {import('./revision.js').RevisionSchedule} RevisionSchedule
  * @typedef {{ id: string, name: string }} Project
- * @typedef {{ id: string, projectId: string, title: string | null, exchanges: Exchange[], selectedId: string | null }} Chat
+ * @typedef {{ id: string, projectId: string, title: string | null, revision: RevisionSchedule | null, exchanges: Exchange[], selectedId: string | null }} Chat
  * @typedef {{ projects: Project[], chats: Chat[], activeChatId: string }} Workspace
  */
 
-const emptyChat = (id, projectId) => ({ id, projectId, title: null, exchanges: [], selectedId: null })
+const emptyChat = (id, projectId) => ({ id, projectId, title: null, revision: null, exchanges: [], selectedId: null })
 
 /** @returns {Workspace} */
 export function initialWorkspace() {
@@ -26,9 +27,11 @@ export function initialWorkspace() {
 export function hydrateWorkspace({ projects, chats }) {
   if (projects.length === 0) return initialWorkspace()
   const chat = emptyChat(crypto.randomUUID(), projects[0].id)
-  // A server still running the code from before titles sends chats without one.
-  const titled = chats.map((saved) => ('title' in saved ? saved : { ...saved, title: null }))
-  return { projects, chats: [...titled, chat], activeChatId: chat.id }
+  // A server still running older code sends chats without title or revision.
+  const normalized = chats.map((saved) =>
+    'title' in saved && 'revision' in saved ? saved : { title: null, revision: null, ...saved },
+  )
+  return { projects, chats: [...normalized, chat], activeChatId: chat.id }
 }
 
 export const activeChat = (workspace) => workspace.chats.find((chat) => chat.id === workspace.activeChatId)
@@ -52,9 +55,16 @@ export function workspaceReducer(workspace, action) {
   switch (action.type) {
     case 'save': {
       const active = activeChat(workspace)
-      const { exchanges, selectedId } = action
+      const { exchanges, selectedId, defaultRevision } = action
       if (active.exchanges === exchanges && active.selectedId === selectedId) return workspace
-      return { ...workspace, chats: chats.map((chat) => (chat === active ? { ...chat, exchanges, selectedId } : chat)) }
+      const revision =
+        active.revision === null && active.exchanges.length === 0 && exchanges.length > 0 && defaultRevision
+          ? defaultRevision
+          : active.revision
+      return {
+        ...workspace,
+        chats: chats.map((chat) => (chat === active ? { ...chat, exchanges, selectedId, revision } : chat)),
+      }
     }
     case 'addProject': {
       const name = action.name.trim()
@@ -101,6 +111,24 @@ export function workspaceReducer(workspace, action) {
     case 'deleteChat': {
       const rest = { ...workspace, chats: chats.filter((chat) => chat.id !== action.id) }
       return action.id === activeChatId ? startChat(rest, action.chatId, activeChat(workspace).projectId) : rest
+    }
+    case 'setRevision': {
+      const revision = action.revision ?? null
+      const chat = chats.find(({ id }) => id === action.id)
+      if (!chat || chat.exchanges.length === 0 || chat.revision === revision) return workspace
+      return { ...workspace, chats: chats.map((each) => (each === chat ? { ...chat, revision } : each)) }
+    }
+    case 'setRevisions': {
+      const updates = new Map(action.entries.map(({ id, revision }) => [id, revision ?? null]))
+      let changed = false
+      const nextChats = chats.map((chat) => {
+        if (!updates.has(chat.id) || chat.exchanges.length === 0) return chat
+        const revision = updates.get(chat.id)
+        if (chat.revision === revision) return chat
+        changed = true
+        return { ...chat, revision }
+      })
+      return changed ? { ...workspace, chats: nextChats } : workspace
     }
     default:
       throw new Error(`Unknown workspace action: ${action.type}`)

@@ -12,7 +12,7 @@ const exchange = (id) => ({
 const ask = (id) => ({ type: 'save', exchanges: [exchange(id)], selectedId: id })
 const newChat = (id, projectId) => ({ type: 'newChat', id, projectId })
 const ids = (list) => list.map(({ id }) => id)
-const blank = (id, projectId) => ({ id, projectId, title: null, exchanges: [], selectedId: null })
+const blank = (id, projectId) => ({ id, projectId, title: null, revision: null, exchanges: [], selectedId: null })
 
 function start() {
   const workspace = initialWorkspace()
@@ -31,7 +31,7 @@ test('hydrating keeps the saved projects and chats themselves and opens a fresh 
     { id: 'p1', name: 'General' },
     { id: 'p2', name: 'Physics' },
   ]
-  const chats = [{ id: 'c1', projectId: 'p2', title: 'Orbits', exchanges: [exchange('a')], selectedId: 'a' }]
+  const chats = [{ id: 'c1', projectId: 'p2', title: 'Orbits', revision: null, exchanges: [exchange('a')], selectedId: 'a' }]
   const workspace = hydrateWorkspace({ projects, chats })
   assert.equal(workspace.projects, projects)
   assert.equal(workspace.chats[0], chats[0])
@@ -40,10 +40,10 @@ test('hydrating keeps the saved projects and chats themselves and opens a fresh 
   assert.equal(activeChat(workspace), workspace.chats[1])
 })
 
-test('hydrating a chat saved without a title gives it none', () => {
+test('hydrating a chat saved without a title or revision gives it null defaults', () => {
   const chats = [{ id: 'c1', projectId: 'p1', exchanges: [exchange('a')], selectedId: 'a' }]
   const workspace = hydrateWorkspace({ projects: [{ id: 'p1', name: 'General' }], chats })
-  assert.deepEqual(workspace.chats[0], { ...chats[0], title: null })
+  assert.deepEqual(workspace.chats[0], { ...chats[0], title: null, revision: null })
 })
 
 test('hydrating an empty server starts the initial workspace', () => {
@@ -97,7 +97,9 @@ test('save keeps the chat\'s title and project', () => {
     { type: 'placeChat', id: first, projectId: 'p2', beforeId: null },
     ask('b'),
   )
-  assert.deepEqual(next.chats, [{ id: first, projectId: 'p2', title: 'Orbits', exchanges: [exchange('b')], selectedId: 'b' }])
+  assert.deepEqual(next.chats, [
+    { id: first, projectId: 'p2', title: 'Orbits', revision: null, exchanges: [exchange('b')], selectedId: 'b' },
+  ])
 })
 
 test('deleting the active chat lands on a fresh empty chat in the same project', () => {
@@ -321,4 +323,74 @@ test('chatTitle prefers the title the learner gave', () => {
 
 test('an unknown action throws', () => {
   assert.throws(() => workspaceReducer(initialWorkspace(), { type: 'rename' }), /Unknown workspace action/)
+})
+
+test('save attaches defaultRevision on first exchange and does not re-attach after clearing revision', () => {
+  const { workspace, first } = start()
+  const schedule = {
+    nextDate: '2026-12-12',
+    intervalDays: 1,
+    ease: 2.5,
+    repetitions: 0,
+    lastReviewedAt: null,
+    history: [],
+  }
+  const saved = run(workspace, { type: 'save', exchanges: [exchange('a')], selectedId: 'a', defaultRevision: schedule })
+  assert.equal(saved.chats[0].revision, schedule)
+
+  const cleared = run(saved, { type: 'setRevision', id: first, revision: null })
+  assert.equal(cleared.chats[0].revision, null)
+
+  const followUp = run(cleared, {
+    type: 'save',
+    exchanges: [exchange('a'), exchange('b')],
+    selectedId: 'b',
+    defaultRevision: schedule,
+  })
+  assert.equal(followUp.chats[0].revision, null)
+})
+
+test('setRevision schedules, updates, clears, and ignores unknown or empty chats', () => {
+  const { workspace, general, first } = start()
+  const schedule = {
+    nextDate: '2026-12-12',
+    intervalDays: 1,
+    ease: 2.5,
+    repetitions: 0,
+    lastReviewedAt: null,
+    history: [],
+  }
+  assert.equal(run(workspace, { type: 'setRevision', id: first, revision: schedule }), workspace)
+  assert.equal(run(workspace, { type: 'setRevision', id: 'gone', revision: schedule }), workspace)
+
+  const persisted = run(workspace, ask('a'), newChat('b', general), ask('c'))
+  const scheduled = run(persisted, { type: 'setRevision', id: first, revision: schedule })
+  assert.equal(scheduled.chats[0].revision, schedule)
+  assert.equal(run(scheduled, { type: 'setRevision', id: first, revision: schedule }), scheduled)
+
+  const cleared = run(scheduled, { type: 'setRevision', id: first, revision: null })
+  assert.equal(cleared.chats[0].revision, null)
+})
+
+test('setRevisions updates multiple persisted chats in one pass and skips unchanged or empty ones', () => {
+  const { workspace, general, first } = start()
+  const revA = { nextDate: '2026-12-11', intervalDays: 1, ease: 2.5, repetitions: 0, lastReviewedAt: null, history: [] }
+  const revB = { nextDate: '2026-12-12', intervalDays: 1, ease: 2.5, repetitions: 0, lastReviewedAt: null, history: [] }
+  const persisted = run(workspace, ask('a'), newChat('b', general), ask('c'), newChat('blank', general))
+
+  assert.equal(run(persisted, { type: 'setRevisions', entries: [] }), persisted)
+  assert.equal(run(persisted, { type: 'setRevisions', entries: [{ id: 'blank', revision: revA }] }), persisted)
+
+  const updated = run(persisted, {
+    type: 'setRevisions',
+    entries: [
+      { id: first, revision: revA },
+      { id: 'b', revision: revB },
+      { id: 'blank', revision: revA },
+    ],
+  })
+  assert.equal(updated.chats[0].revision, revA)
+  assert.equal(updated.chats[1].revision, revB)
+  assert.equal(updated.chats[2].revision, null)
+  assert.equal(run(updated, { type: 'setRevisions', entries: [{ id: first, revision: revA }] }), updated)
 })

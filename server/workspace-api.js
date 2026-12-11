@@ -5,12 +5,41 @@ const id = z.string().min(1).max(200)
 const name = z.string().trim().min(1).max(200)
 // Which part of an answer; null for answers from before the whiteboard.
 const step = z.number().int().min(1).nullable().default(null)
+
+function isDateKey(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const probe = new Date(Date.UTC(year, month - 1, day))
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
+}
+
+const dateKey = z.string().refine(isDateKey, "Invalid calendar date (expected YYYY-MM-DD)")
+const revisionRating = z.enum(["again", "hard", "good", "easy"])
+const revisionHistoryEntry = z.object({
+  date: dateKey,
+  rating: revisionRating,
+  intervalDays: z.number().int().min(1).max(3650),
+})
+const revisionSchedule = z.object({
+  nextDate: dateKey,
+  intervalDays: z.number().int().min(1).max(3650),
+  ease: z.number().min(1.3).max(3.0),
+  repetitions: z.number().int().min(0).max(10000),
+  lastReviewedAt: dateKey.nullable().default(null),
+  history: z.array(revisionHistoryEntry).max(100).default([]),
+})
+
 const projectBody = z.object({ name })
 const chatBody = z.object({
   projectId: id,
   // A tab still running the client from before titles sends none.
   title: name.nullable().default(null),
   selectedId: id.nullable(),
+  revision: revisionSchedule.nullable().default(null),
   exchanges: z.array(
     z.object({
       id,
