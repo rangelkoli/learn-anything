@@ -1,19 +1,12 @@
-# Learn Anything landing page
+# Learn Anything waitlist
 
-A Next.js app, independent of the main app in `frontend/`. Its one page is prerendered at build time.
+Use Node 22.22.3 or newer and run `npm ci` from this directory.
 
-```sh
-npm ci
-npm run dev    # http://localhost:4174
-npm run build && npm start
-```
+- `npm run dev` starts Next.js on http://localhost:4174 and proxies signup requests to a local Worker on port 8797.
+- `npm run build && npm start` serves the static export and API together on port 4174.
+- Both commands apply migrations to local D1. Development data stays in .wrangler.
+- `npm run deploy` builds the site, migrates the remote D1 database and publishes the Worker with its static assets. Use a Cloudflare account with access to the configured database. A static-only upload cannot process signups.
 
-The app buttons lead to `NEXT_PUBLIC_APP_URL`, which defaults to the local Vite app at `http://localhost:5173`. The value is inlined at build time, so set it before building for deployment.
+The Worker accepts JSON with an email field at POST /api/waitlist. The waitlist table stores normalized email addresses and UTC join times. Duplicate addresses retain their first join time. No email is sent automatically.
 
-## Cloudflare Pages
-
-Set the project root to `landing`, the build command to `npm run build`, and the output directory to `out` (relative to the project root). Use Node.js 22.22.3 by setting `NODE_VERSION=22.22.3`.
-
-Set `NEXT_PUBLIC_APP_URL` to the deployed app URL in each Pages environment before building. Otherwise the buttons will point to localhost. Rebuild after changing the URL.
-
-To preview the static export locally, run `npm run build && npm start` from this directory. This serves the files at http://localhost:4174 without publishing them.
+Check the production count with `npx wrangler d1 execute DB --remote --command="SELECT COUNT(*) FROM waitlist"`.
