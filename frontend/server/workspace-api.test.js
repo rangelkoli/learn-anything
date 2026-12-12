@@ -27,7 +27,7 @@ async function startWithProject() {
 
 test("GET /api/workspace returns the stored workspace", async () => {
   const { call } = start()
-  assert.deepEqual(await call("GET", "/api/workspace"), { status: 200, body: { projects: [], chats: [] } })
+  assert.deepEqual(await call("GET", "/api/workspace"), { status: 200, json: '{"projects":[],"chats":[]}' })
 })
 
 test("PUT a project stores its trimmed name", async () => {
@@ -40,7 +40,7 @@ test("PUT a chat stores it with its exchanges", async () => {
   const { call } = await startWithProject()
   const body = { projectId: "p1", selectedId: "b", exchanges: [exchange("a"), exchange("b", "a")] }
   assert.deepEqual(await call("PUT", "/api/workspace/chats/c1", body), { status: 204 })
-  assert.deepEqual((await call("GET", "/api/workspace")).body.chats, [{ id: "c1", title: null, revision: null, ...body }])
+  assert.deepEqual(JSON.parse((await call("GET", "/api/workspace")).json).chats, [{ id: "c1", title: null, revision: null, ...body }])
 })
 
 test("PUT a chat stores its trimmed title, null, or none when the key is absent", async () => {

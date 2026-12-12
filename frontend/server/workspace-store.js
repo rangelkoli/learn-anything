@@ -76,7 +76,6 @@ export function openWorkspaceStore(filename) {
   const setPosition = db.prepare("UPDATE chats SET position = ? WHERE id = ?")
 
   return {
-    // ponytail: loads every chat with all its exchanges up front; load exchanges per chat when the workspace gets large.
     read() {
       const exchanges = Map.groupBy(selectExchanges.all(), (row) => row.chat_id)
       return {
@@ -97,6 +96,26 @@ export function openWorkspaceStore(filename) {
           selectedId: chat.selected_id,
         })),
       }
+    },
+    /**
+     * `read()` as JSON text. The messages are nearly all of it and are stored as JSON, so they go out as they
+     * are, without being parsed and written again.
+     * ponytail: every chat's exchanges load up front; load them per chat when the download itself gets slow.
+     */
+    readJson() {
+      const exchanges = new Map()
+      for (const row of selectExchanges.iterate()) {
+        const rest = JSON.stringify({ id: row.id, parentId: row.parent_id, threadId: row.thread_id, parentStep: row.parent_step, step: row.step })
+        const text = `${rest.slice(0, -1)},"messages":${row.messages}}`
+        const list = exchanges.get(row.chat_id)
+        if (list) list.push(text)
+        else exchanges.set(row.chat_id, [text])
+      }
+      const chats = selectChats.all().map((chat) => {
+        const rest = JSON.stringify({ id: chat.id, projectId: chat.project_id, title: chat.title, selectedId: chat.selected_id })
+        return `${rest.slice(0, -1)},"revision":${chat.revision ?? "null"},"exchanges":[${(exchanges.get(chat.id) ?? []).join()}]}`
+      })
+      return `{"projects":${JSON.stringify(selectProjects.all())},"chats":[${chats.join()}]}`
     },
     putProject(id, { name }) {
       upsertProject.run(id, name)

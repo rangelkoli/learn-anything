@@ -44,10 +44,12 @@ for (const name of ["claude", "codex"]) {
   if (!resolveBin(name)) console.warn(`Warning: ${name} CLI not found; set ${name.toUpperCase()}_BIN.`)
 }
 
-function sendJson(res, status, payload) {
+function sendJsonText(res, status, text) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" })
-  res.end(JSON.stringify(payload))
+  res.end(text)
 }
+
+const sendJson = (res, status, payload) => sendJsonText(res, status, JSON.stringify(payload))
 
 function resolveDistPath(pathname) {
   let decoded
@@ -121,6 +123,7 @@ async function handleWorkspace(req, res, pathname) {
   }
   const result = await workspaceApi({ method: req.method, pathname, body })
   if (!result) return sendJson(res, 404, { error: "Not found" })
+  if (result.json !== undefined) return sendJsonText(res, result.status, result.json)
   if (result.body === undefined) return res.writeHead(result.status).end()
   sendJson(res, result.status, result.body)
 }

@@ -64,7 +64,7 @@ const CHAT = /^\/api\/workspace\/chats\/([^/]+)$/
 const CHAT_ORDER = /^\/api\/workspace\/chat-order$/
 
 const routes = [
-  { method: "GET", pattern: WORKSPACE, handle: (store) => ({ status: 200, body: store.read() }) },
+  { method: "GET", pattern: WORKSPACE, handle: (store) => ({ status: 200, json: store.readJson() }) },
   { method: "PUT", pattern: PROJECT, handle: (store, segment, body) => store.putProject(pathId(segment), projectBody.parse(body)) },
   { method: "DELETE", pattern: PROJECT, handle: (store, segment) => store.deleteProject(pathId(segment)) },
   { method: "PUT", pattern: CHAT, handle: (store, segment, body) => store.putChat(pathId(segment), chatBody.parse(body)) },
@@ -74,7 +74,10 @@ const routes = [
 
 const failure = (status, error) => ({ status, body: { error } })
 
-/** The workspace routes as a function of the request, so tests need no HTTP server. Resolves to null for any other path. */
+/**
+ * The workspace routes as a function of the request, so tests need no HTTP server. Resolves to null for any
+ * other path. A result carries its `body`, or `json` when the text is already written.
+ */
 export function createWorkspaceApi(store) {
   return async ({ method, pathname, body }) => {
     const known = routes.filter((route) => route.pattern.test(pathname))

@@ -35,6 +35,14 @@ test("a project with a chat and two exchanges reads back in order", () => {
   })
 })
 
+test("the JSON text holds exactly what read returns", () => {
+  const store = storeWithChat()
+  store.putProject('p"2', { name: 'Quotes " and \\ and \u2028' })
+  store.putChat("c2", { projectId: 'p"2', title: 'A "title"', selectedId: null, revision: { nextDate: "2026-12-12", history: [] }, exchanges: [] })
+  store.putChat("c3", { projectId: "p1", title: null, selectedId: "x", exchanges: [exchange("x", null, 'a "quoted"\n\\ answer')] })
+  assert.deepEqual(JSON.parse(store.readJson()), store.read())
+})
+
 test("projects and chats keep the order they were first written in", () => {
   const store = storeWithChat()
   store.putProject("p2", { name: "Physics" })
