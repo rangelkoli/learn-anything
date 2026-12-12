@@ -15,7 +15,11 @@ export function BranchColumn({ chat, lesson }) {
   useEffect(() => {
     const answer = ref.current?.querySelector(`[data-answer="${state.selectedId}"]`)
     const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    if (view?.finished) return answer?.lastElementChild.scrollIntoView({ block: 'end', behavior })
+    // Chrome's scrollIntoView returns a promise, which React would take for a cleanup if it were returned.
+    if (view?.finished) {
+      answer?.lastElementChild.scrollIntoView({ block: 'end', behavior })
+      return
+    }
     const part = view?.position > 1 && answer?.querySelector(`[data-part="${CSS.escape(`${state.selectedId}:${view.position}`)}"]`)
     if (part) part.scrollIntoView({ block: 'center', behavior })
     else answer?.scrollIntoView({ block: 'start', behavior })
