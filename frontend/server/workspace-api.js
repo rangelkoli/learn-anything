@@ -31,6 +31,13 @@ const revisionSchedule = z.object({
   repetitions: z.number().int().min(0).max(10000),
   lastReviewedAt: dateKey.nullable().default(null),
   history: z.array(revisionHistoryEntry).max(100).default([]),
+  // The questions written for the next review, and how long the lesson was when they were written.
+  quiz: z
+    .object({
+      exchangeCount: z.number().int().min(1),
+      questions: z.array(z.object({ question: z.string().max(2000), answer: z.string().max(4000), hint: z.string().max(2000) })).min(1).max(8),
+    })
+    .optional(),
 })
 
 const projectBody = z.object({ name })

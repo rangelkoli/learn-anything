@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   Calendar as CalendarIcon,
@@ -9,20 +9,18 @@ import {
   ChevronRight,
   RotateCcw,
   Trash2,
-  X,
 } from 'lucide-react'
-import { RevisionLesson } from '@/components/revision-lesson'
+import { RevisionSession } from '@/components/revision-session'
+import { RevisionToday } from '@/components/revision-today'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  revisionActivity,
   RATING_META,
   addDays,
   buildCalendarIndex,
-  completeRevision,
   createRevisionSchedule,
   diffDays,
   formatFullDate,
@@ -33,7 +31,6 @@ import {
   monthCompletedCount,
   monthGrid,
   parseDateKey,
-  previewRatings,
   rescheduleRevision,
   shiftMonth,
   spreadSchedules,
@@ -49,13 +46,6 @@ const TONE_BADGE = {
   neutral: 'border-border bg-secondary text-secondary-foreground',
 }
 
-const RATING_BUTTON_CLASS = {
-  again: 'hover:border-[color-mix(in_oklch,var(--marker-red)_45%,transparent)] hover:bg-[color-mix(in_oklch,var(--marker-red)_10%,transparent)]',
-  hard: 'hover:border-foreground/30 hover:bg-muted',
-  good: 'hover:border-[color-mix(in_oklch,var(--marker-blue)_45%,transparent)] hover:bg-[color-mix(in_oklch,var(--marker-blue)_10%,transparent)]',
-  easy: 'hover:border-[color-mix(in_oklch,var(--marker-green)_45%,transparent)] hover:bg-[color-mix(in_oklch,var(--marker-green)_10%,transparent)]',
-}
-
 const shortMonthName = (year, month) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
 
@@ -69,18 +59,15 @@ function TopicRevisionCard({
   item,
   today,
   overdueDays = 0,
-  isPracticing,
   isRescheduling,
-  onTogglePractice,
+  onPractice,
   onRescheduleOpenChange,
   onOpenChat,
-  onRate,
   onReschedule,
   onClearSchedule,
 }) {
   const { chat, title, projectName, revision, status } = item
   const [dateInput, setDateInput] = useState(revision.nextDate)
-  const options = isPracticing ? previewRatings(revision, today) : []
 
   useEffect(() => {
     setDateInput(revision.nextDate)
@@ -130,8 +117,8 @@ function TopicRevisionCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-        <Button type="button" size="sm" variant={isPracticing ? 'secondary' : 'default'} onClick={onTogglePractice}>
-          {isPracticing ? 'Close practice' : 'Practice'}
+        <Button type="button" size="sm" onClick={onPractice}>
+          Revise now
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => onOpenChat(chat.id)}>
           <BookOpen aria-hidden="true" />
@@ -203,56 +190,36 @@ function TopicRevisionCard({
           </PopoverContent>
         </Popover>
       </div>
-
-      {isPracticing && (
-        <RevisionLesson chat={chat}>
-          <div className="mt-0.5 rounded-lg border bg-muted/40 p-2.5">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">How well did you recall the whole topic?</p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {options.map((option) => (
-                <button
-                  key={option.rating}
-                  type="button"
-                  title={option.hint}
-                  onClick={() => onRate(option.rating)}
-                  className={cn(
-                    'flex flex-col items-center justify-center rounded-lg border bg-background px-1.5 py-1.5 text-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer',
-                    RATING_BUTTON_CLASS[option.rating],
-                  )}
-                >
-                  <span className="text-xs font-medium text-foreground">{option.label}</span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">{formatInterval(option.intervalDays)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </RevisionLesson>
-      )}
     </div>
   )
 }
 
-/** Month calendar and spaced-repetition queue for reviewing learned topics. */
-export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, onStartNewChat, dispatch }) {
-  const startDate = initialDate || today
+/**
+ * The revision page: today's queue first, the month calendar behind a tab, and the question session
+ * that takes over once started. `request` is how the rest of the app opens it: `{ date, start }`.
+ */
+export const RevisionCalendar = memo(function RevisionCalendar({ workspace, today, request, onOpenChat, onStartNewChat, dispatch }) {
+  const startDate = request?.date || today
+  const everything = useMemo(() => buildCalendarIndex(workspace, today), [workspace, today])
+  const dueIds = () => [...everything.overdue, ...everything.dueToday].map((item) => item.chat.id)
+  const [tab, setTab] = useState(request?.date ? 'calendar' : 'today')
+  const [sessionIds, setSessionIds] = useState(() => (request?.start ? dueIds() : null))
   const [month, setMonth] = useState(() => {
     const parsed = parseDateKey(startDate)
     return { year: parsed.year, month: parsed.month }
   })
   const [selectedDate, setSelectedDate] = useState(startDate)
   const [projectFilter, setProjectFilter] = useState('all')
-  const [practiceId, setPracticeId] = useState(null)
   const [rescheduleChatId, setRescheduleChatId] = useState(null)
-  const [feedback, setFeedback] = useState(null)
 
-  useEffect(() => {
-    if (!initialDate) return
-    const parsed = parseDateKey(initialDate)
-    setSelectedDate(initialDate)
-    setMonth({ year: parsed.year, month: parsed.month })
-    setPracticeId(null)
-    setRescheduleChatId(null)
-  }, [initialDate])
+  // A request made while the page is already open; the first one is read by the state above.
+  const [applied, setApplied] = useState(request)
+  if (request !== applied) {
+    setApplied(request)
+    setTab(request?.date ? 'calendar' : 'today')
+    setSessionIds(request?.start ? dueIds() : null)
+    if (request?.date) jumpToDate(request.date)
+  }
 
   useEffect(() => {
     if (projectFilter !== 'all' && !workspace.projects.some((project) => project.id === projectFilter)) {
@@ -262,8 +229,8 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
 
   const hasAnyTopics = useMemo(() => workspace.chats.some((chat) => chat.exchanges.length > 0), [workspace.chats])
   const index = useMemo(
-    () => buildCalendarIndex(workspace, today, { projectId: projectFilter === 'all' ? null : projectFilter }),
-    [workspace, today, projectFilter],
+    () => (projectFilter === 'all' ? everything : buildCalendarIndex(workspace, today, { projectId: projectFilter })),
+    [everything, workspace, today, projectFilter],
   )
   const cells = useMemo(() => monthGrid(month.year, month.month), [month.year, month.month])
   const monthRevised = useMemo(
@@ -271,45 +238,26 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
     [index.byDate, month.year, month.month],
   )
 
-  const { days, streak } = revisionActivity(index.byDate, today)
   const selectedBucket = index.byDate.get(selectedDate) ?? { due: [], completed: [] }
   const showOverdueSection = selectedDate === today && index.overdue.length > 0
   const unscheduledTargetDate = selectedDate >= today ? selectedDate : today
-
-  const preview = selectedDate === today && !index.dueCount && !selectedBucket.completed.length ? index.upcoming[0] : null
-  const firstTopic = (showOverdueSection && index.overdue[0]) || selectedBucket.due[0]
-  const activePracticeId = practiceId === null ? firstTopic?.chat.id : practiceId
 
   function jumpToDate(date) {
     const parsed = parseDateKey(date)
     setSelectedDate(date)
     setMonth({ year: parsed.year, month: parsed.month })
-    setPracticeId(null)
     setRescheduleChatId(null)
-  }
-
-  function handleRate(item, rating) {
-    const updated = completeRevision(item.revision, rating, today)
-    dispatch({ type: 'setRevision', id: item.chat.id, revision: updated })
-    setPracticeId(null)
-    setFeedback({
-      title: item.title,
-      ratingLabel: RATING_META[rating].label,
-      nextDate: updated.nextDate,
-    })
   }
 
   function handleReschedule(item, targetDate) {
     const updated = rescheduleRevision(item.revision, targetDate, today)
     dispatch({ type: 'setRevision', id: item.chat.id, revision: updated })
     setRescheduleChatId(null)
-    setPracticeId(null)
   }
 
   function handleClearSchedule(item) {
     dispatch({ type: 'setRevision', id: item.chat.id, revision: null })
     setRescheduleChatId(null)
-    setPracticeId(null)
   }
 
   function handleScheduleUnscheduled(item) {
@@ -341,16 +289,78 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
         ? subtitleParts.join(' · ')
         : 'Nothing due today'
 
+  const sessionItems = sessionIds
+    ?.map((id) => everything.scheduled.find((item) => item.chat.id === id))
+    .filter(Boolean)
+  if (sessionItems?.length) {
+    return (
+      <RevisionSession
+        items={sessionItems}
+        today={today}
+        dispatch={dispatch}
+        onExit={() => setSessionIds(null)}
+        onOpenChat={onOpenChat}
+      />
+    )
+  }
+
+  const practise = (item) => setSessionIds([item.chat.id])
+
   return (
     <div data-slot="revision-calendar" className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Revision Calendar</h2>
-          <p className="text-sm text-muted-foreground">{subtitle}</p>
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Revise</h2>
+          {tab === 'calendar' && <p className="text-sm text-muted-foreground">{subtitle}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Revision views" className="flex items-center gap-1 rounded-lg border bg-card p-0.5">
+          {[['today', 'Today'], ['calendar', 'Calendar']].map(([id, label]) => (
+            <Button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              variant={tab === id ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </header>
+
+      {!hasAnyTopics ? (
+        <section className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
+          <div className="flex size-11 items-center justify-center rounded-full bg-secondary text-foreground">
+            <CalendarIcon aria-hidden="true" className="size-5" />
+          </div>
+          <div className="max-w-md space-y-1">
+            <h3 className="text-base font-medium text-foreground">Nothing to revise yet</h3>
+            <p className="text-sm text-muted-foreground">
+              Learn something and it lands here the next day, with new questions to check what stuck.
+            </p>
+          </div>
+          <Button type="button" className="mt-1" onClick={onStartNewChat}>
+            New chat
+          </Button>
+        </section>
+      ) : tab === 'today' ? (
+        <RevisionToday
+          index={everything}
+          today={today}
+          onStart={setSessionIds}
+          onShowDate={(date) => {
+            setTab('calendar')
+            jumpToDate(date)
+          }}
+          onOpenChat={onOpenChat}
+        />
+      ) : (
+        <>
+      <div className="flex flex-wrap items-center justify-end gap-2">
           {workspace.projects.length > 1 && (
-            <Select value={projectFilter} onValueChange={(value) => { setProjectFilter(value); setPracticeId(null) }}>
+            <Select value={projectFilter} onValueChange={setProjectFilter}>
               <SelectTrigger aria-label="Filter by project">
                 <SelectValue />
               </SelectTrigger>
@@ -390,8 +400,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
               <ChevronRight aria-hidden="true" />
             </Button>
           </div>
-        </div>
-      </header>
+      </div>
 
       <section aria-label="Revision summary" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <button
@@ -474,32 +483,6 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
         </div>
       </section>
 
-      <section aria-label="Revision activity" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-        <span>{days.filter(Boolean).length} of the last 7 days revised</span>
-        <div className="flex grow gap-1.5 max-sm:order-last max-sm:w-full" aria-hidden="true">
-          {days.map((done, i) => (
-            <span key={i} className={cn('h-1.5 flex-1 rounded-full', done ? 'bg-[var(--marker-green)]' : 'bg-muted')} />
-          ))}
-        </div>
-        <span className="ml-auto font-medium text-foreground">{streak}-day streak</span>
-      </section>
-
-      {!hasAnyTopics ? (
-        <section className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
-          <div className="flex size-11 items-center justify-center rounded-full bg-secondary text-foreground">
-            <CalendarIcon aria-hidden="true" className="size-5" />
-          </div>
-          <div className="max-w-md space-y-1">
-            <h3 className="text-base font-medium text-foreground">No topics scheduled yet</h3>
-            <p className="text-sm text-muted-foreground">
-              Your first review is the day after you start a topic. Your recall ratings set the next dates.
-            </p>
-          </div>
-          <Button type="button" className="mt-1" onClick={onStartNewChat}>
-            New chat
-          </Button>
-        </section>
-      ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section aria-label="Monthly calendar" className="flex flex-col gap-3">
             <div className="grid grid-cols-7 px-1 text-center text-xs font-medium text-muted-foreground">
@@ -643,38 +626,6 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
               )}
             </div>
 
-            {feedback && (
-              <div
-                role="status"
-                className="flex items-start justify-between gap-2 rounded-xl border border-[color-mix(in_oklch,var(--marker-green)_30%,transparent)] bg-[color-mix(in_oklch,var(--marker-green)_10%,transparent)] p-3 text-xs"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="font-medium text-foreground">
-                    Marked “{feedback.title}” as {feedback.ratingLabel}
-                  </p>
-                  <p className="text-muted-foreground">
-                    Next revision on {formatShortDate(feedback.nextDate, today)}.{' '}
-                    <button
-                      type="button"
-                      onClick={() => jumpToDate(feedback.nextDate)}
-                      className="font-medium text-foreground underline underline-offset-2 cursor-pointer"
-                    >
-                      Jump to date
-                    </button>
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="Dismiss confirmation"
-                  onClick={() => setFeedback(null)}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              </div>
-            )}
-
             {showOverdueSection && (
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
@@ -688,12 +639,10 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
                     item={item}
                     today={today}
                     overdueDays={diffDays(item.revision.nextDate, today)}
-                    isPracticing={activePracticeId === item.chat.id}
                     isRescheduling={rescheduleChatId === item.chat.id}
-                    onTogglePractice={() => setPracticeId(activePracticeId === item.chat.id ? false : item.chat.id)}
+                    onPractice={() => practise(item)}
                     onRescheduleOpenChange={(open) => setRescheduleChatId(open ? item.chat.id : null)}
                     onOpenChat={onOpenChat}
-                    onRate={(rating) => handleRate(item, rating)}
                     onReschedule={(date) => handleReschedule(item, date)}
                     onClearSchedule={() => handleClearSchedule(item)}
                   />
@@ -712,12 +661,10 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
                     item={item}
                     today={today}
                     overdueDays={item.revision.nextDate < today ? diffDays(item.revision.nextDate, today) : 0}
-                    isPracticing={activePracticeId === item.chat.id}
                     isRescheduling={rescheduleChatId === item.chat.id}
-                    onTogglePractice={() => setPracticeId(activePracticeId === item.chat.id ? false : item.chat.id)}
+                    onPractice={() => practise(item)}
                     onRescheduleOpenChange={(open) => setRescheduleChatId(open ? item.chat.id : null)}
                     onOpenChat={onOpenChat}
-                    onRate={(rating) => handleRate(item, rating)}
                     onReschedule={(date) => handleReschedule(item, date)}
                     onClearSchedule={() => handleClearSchedule(item)}
                   />
@@ -759,19 +706,7 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
               </div>
             )}
 
-            {preview && (
-              <div className="min-w-0 space-y-3 rounded-xl border bg-card p-3">
-                <p className="text-xs text-muted-foreground">Optional practice · Due {formatShortDate(preview.revision.nextDate, today)}</p>
-                <button className="text-left text-sm font-medium hover:underline" onClick={() => onOpenChat(preview.chat.id)}>
-                  {preview.title}
-                </button>
-                <RevisionLesson key={preview.chat.id} chat={preview.chat}>
-                  <p className="text-xs text-muted-foreground">Your scheduled review stays on {formatFullDate(preview.revision.nextDate)}.</p>
-                </RevisionLesson>
-              </div>
-            )}
-
-            {!preview && !showOverdueSection && selectedBucket.due.length === 0 && selectedBucket.completed.length === 0 && (
+            {!showOverdueSection && selectedBucket.due.length === 0 && selectedBucket.completed.length === 0 && (
               <div className="rounded-xl border border-dashed bg-card/60 px-4 py-6 text-center">
                 <p className="text-sm font-medium text-foreground">No revisions {selectedDate === today ? 'today' : 'on ' + formatShortDate(selectedDate, today)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -823,7 +758,8 @@ export function RevisionCalendar({ workspace, today, initialDate, onOpenChat, on
             )}
           </aside>
         </div>
+        </>
       )}
     </div>
   )
-}
+})

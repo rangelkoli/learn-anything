@@ -272,7 +272,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
               }}
             >
               <Calendar />
-              <span className="flex-1 truncate">Revision calendar</span>
+              <span className="flex-1 truncate">Revise</span>
               {dueCount > 0 && (
                 <Badge variant="secondary" className="ml-auto">
                   {dueCount}

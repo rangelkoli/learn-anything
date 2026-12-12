@@ -1,6 +1,6 @@
 import "@copilotkit/react-core/v2/styles.css"
 import { Suspense, lazy, use, useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { Calendar, History, ArrowRight, SquarePen, MessageCircle } from "lucide-react"
+import { CalendarCheck, History, ArrowRight, SquarePen, MessageCircle } from "lucide-react"
 import { CopilotKitProvider } from "@copilotkit/react-core/v2"
 import { cn } from "cn"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -21,7 +21,7 @@ import { ChatSelectionContext } from "@/lib/chat-agent-context"
 import { MARKER_FONT, plainText, readAnswer } from "@/lib/board"
 import { askedStep } from "@/lib/lesson"
 import { textOf, topicTitle } from "@/lib/outline"
-import { createRevisionSchedule, localDateKey, revisionStatus } from "@/lib/revision"
+import { buildCalendarIndex, createRevisionSchedule, localDateKey } from "@/lib/revision"
 import { activeChat, chatLabels, hydrateWorkspace, workspaceReducer } from "@/lib/workspace-state"
 import { createSaver, loadWorkspace, sendChange } from "@/lib/workspace-sync"
 
@@ -88,7 +88,8 @@ function LearnAnythingWorkspace({ saved }) {
   const sidebar = useSidebar()
   const today = useToday()
   const [view, setView] = useState("chat")
-  const [calendarDate, setCalendarDate] = useState(null)
+  // How the revision page was last asked for: a date opens the calendar on it, `start` goes straight to the questions.
+  const [revise, setRevise] = useState(null)
   const lesson = useLesson(chat, { enabled: view === "chat" })
   // The hook owns the active chat's live tree; `stored` owns the rest. The workspace is the two put together.
   const [stored, setStored] = useState(() => hydrateWorkspace(saved))
@@ -98,15 +99,11 @@ function LearnAnythingWorkspace({ saved }) {
     () => workspaceReducer(stored, { type: "save", exchanges: state.exchanges, selectedId: state.selectedId, defaultRevision }),
     [stored, state.exchanges, state.selectedId, defaultRevision],
   )
-  const dueCount = useMemo(
-    () =>
-      workspace.chats.reduce((count, entry) => {
-        if (entry.exchanges.length === 0) return count
-        const status = revisionStatus(entry.revision, today)
-        return status === "overdue" || status === "due" ? count + 1 : count
-      }, 0),
-    [workspace.chats, today],
-  )
+  const due = useMemo(() => {
+    const { overdue, dueToday } = buildCalendarIndex(workspace, today)
+    return [...overdue, ...dueToday]
+  }, [workspace, today])
+  const dueCount = due.length
   const selected = state.exchanges.find((exchange) => exchange.id === state.selectedId)
   const empty = state.exchanges.length === 0
   const [lastChat, setLastChat] = useLocalPreference("learn.lastChatId", "")
@@ -134,8 +131,8 @@ function LearnAnythingWorkspace({ saved }) {
     lesson.show()
   }
 
-  function openCalendar(date = null) {
-    setCalendarDate(date ?? today)
+  function openCalendar(date = null, start = false) {
+    setRevise({ date, start })
     setView("calendar")
   }
 
@@ -190,8 +187,8 @@ function LearnAnythingWorkspace({ saved }) {
                 size="sm"
                 onClick={() => (view === "calendar" ? setView("chat") : openCalendar())}
               >
-                {view === "calendar" ? <MessageCircle /> : <Calendar />}
-                <span className="max-md:sr-only">{view === "calendar" ? "Back to chat" : "Calendar"}</span>
+                {view === "calendar" ? <MessageCircle /> : <CalendarCheck />}
+                <span className="max-md:sr-only">{view === "calendar" ? "Back to chat" : "Revise"}</span>
                 {dueCount > 0 && <Badge variant="secondary">{dueCount}</Badge>}
               </Button>
               <Button variant="ghost" size="sm" onClick={startOver}>
@@ -206,7 +203,7 @@ function LearnAnythingWorkspace({ saved }) {
             <RevisionCalendar
               workspace={workspace}
               today={today}
-              initialDate={calendarDate}
+              request={revise}
               onOpenChat={openChatView}
               onStartNewChat={startOver}
               dispatch={dispatchWorkspace}
@@ -258,6 +255,22 @@ function LearnAnythingWorkspace({ saved }) {
               replyingTo={selected ? askingAbout(selected, asked, isRunning) : undefined}
               onShowReplyContext={wide ? lesson.show : undefined}
             />
+            {empty && dueCount > 0 && (
+              <div className="pointer-events-auto mx-auto mt-4 w-full max-w-3xl px-4">
+                <div className="flex items-center gap-4 rounded-xl border bg-card px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">
+                      {dueCount === 1 ? "1 topic" : `${dueCount} topics`} to revise today
+                    </p>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {due.slice(0, 3).map((item) => item.title).join(", ")}
+                      {dueCount > 3 && ` and ${dueCount - 3} more`}
+                    </p>
+                  </div>
+                  <Button onClick={() => openCalendar(null, true)}>Start revision</Button>
+                </div>
+              </div>
+            )}
             {empty && recent && (
               <button
                 type="button"

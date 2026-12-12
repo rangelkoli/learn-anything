@@ -6,6 +6,7 @@ import { createCopilotNodeHandler } from "@copilotkit/runtime/v2/node"
 import { resolveBin } from "./cli-runners.js"
 import { createRuntimeHandler } from "./copilotkit.js"
 import { isAllowedApiRequest } from "./request-guard.js"
+import { createRevisionApi } from "./revision-api.js"
 import { createWorkspaceApi } from "./workspace-api.js"
 import { openWorkspaceStore } from "./workspace-store.js"
 
@@ -39,6 +40,7 @@ const nodeHandler = createCopilotNodeHandler(handler)
 
 await fs.mkdir(path.dirname(DB_PATH), { recursive: true })
 const workspaceApi = createWorkspaceApi(openWorkspaceStore(DB_PATH))
+const revisionApi = createRevisionApi()
 
 for (const name of ["claude", "codex"]) {
   if (!resolveBin(name)) console.warn(`Warning: ${name} CLI not found; set ${name.toUpperCase()}_BIN.`)
@@ -112,7 +114,7 @@ async function readBody(req) {
   return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString("utf8")
 }
 
-async function handleWorkspace(req, res, pathname) {
+async function handleJson(req, res, pathname, api) {
   const text = await readBody(req)
   if (text === null) return sendJson(res, 413, { error: "Request body too large" })
   let body
@@ -121,7 +123,7 @@ async function handleWorkspace(req, res, pathname) {
   } catch {
     return sendJson(res, 400, { error: "Invalid JSON" })
   }
-  const result = await workspaceApi({ method: req.method, pathname, body })
+  const result = await api({ method: req.method, pathname, body })
   if (!result) return sendJson(res, 404, { error: "Not found" })
   if (result.json !== undefined) return sendJsonText(res, result.status, result.json)
   if (result.body === undefined) return res.writeHead(result.status).end()
@@ -139,7 +141,11 @@ async function handleRequest(req, res) {
     return
   }
   if (pathname === "/api/workspace" || pathname.startsWith("/api/workspace/")) {
-    await handleWorkspace(req, res, pathname)
+    await handleJson(req, res, pathname, workspaceApi)
+    return
+  }
+  if (pathname.startsWith("/api/revision/")) {
+    await handleJson(req, res, pathname, revisionApi)
     return
   }
 
