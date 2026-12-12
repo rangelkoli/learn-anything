@@ -9,9 +9,8 @@
     "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/gabarito": "^5.3.1",
     "@fontsource-variable/shantell-sans": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -1,20 +1,18 @@
-import "@fontsource-variable/dm-sans"
-import "@fontsource/instrument-serif/400.css"
-import "@fontsource/instrument-serif/400-italic.css"
+import "@fontsource-variable/gabarito"
 import "@fontsource-variable/shantell-sans"
 import "./globals.css"
 
-
 export const metadata = {
-  title: "Learn Anything — Your question, illustrated",
-  description: "Ask any question. Learn Anything answers on a board, one idea at a time, then helps you remember it.",
+  other: { "page-type": "saas", "site-kind": "software" },
+  title: "Learn Anything — Join the early access waitlist",
+  description: "Get visual explanations and short quizzes for your questions. Try a sample lesson and join the early access waitlist.",
 }
 
-export const viewport = { themeColor: "#faf9f3" }
+export const viewport = { themeColor: "#c9dcf8" }
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" data-type="saas">
       <body>{children}</body>
     </html>
   )
