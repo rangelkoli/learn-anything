@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useLocalPreference } from '@/hooks/use-local-preference'
+import { useStableHandlers } from '@/hooks/use-stable-handlers'
 import { Brand } from '@/components/brand'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -132,14 +133,171 @@ function NameInput({ label, initial, onSubmit, onDone }) {
 const DROP_LINE = 'pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-sidebar-primary'
 
 /** The upper half of a row drops before that chat, the lower half before the next one in its project. */
-function rowTarget(event, chats, index) {
+function rowTarget(event, chat, nextId) {
   const { top, height } = event.currentTarget.getBoundingClientRect()
-  const next = event.clientY < top + height / 2 ? index : index + 1
-  return { projectId: chats[index].projectId, beforeId: chats[next]?.id ?? null }
+  return { projectId: chat.projectId, beforeId: event.clientY < top + height / 2 ? chat.id : nextId }
 }
 
-/** Projects, their chats, and the active chat's branch outline. */
-export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today, onOpenCalendar, onOpenChat, dispatch, onSelectExchange }) {
+/**
+ * One chat in a project's list. Memoized, with plain values and the sidebar's lasting `actions` for props,
+ * so a step or an opened chat renders the rows it touches and not every chat there is.
+ */
+const ChatRow = memo(function ChatRow({
+  chat, title, today, projects, isActive, rowActive, answering, dragging, line, editing, pinned, prevId, nextId, afterNextId, actions,
+}) {
+  const persisted = chat.exchanges.length > 0
+  const revStatus = persisted ? revisionStatus(chat.revision, today) : 'unscheduled'
+  return (
+    <SidebarMenuItem
+      key={chat.id}
+      className={dragging ? 'opacity-50' : undefined}
+      onDragOver={(event) => actions.dragOver(event, rowTarget(event, chat, nextId))}
+      onDrop={(event) => actions.drop(event, rowTarget(event, chat, nextId))}
+    >
+      {line && <span aria-hidden className={`${DROP_LINE} ${line}`} />}
+      {editing ? (
+        <NameInput
+          label="Rename chat"
+          initial={chat.title ?? textOf(chat.exchanges[0]?.messages[0]?.content)}
+          onSubmit={(value) => actions.dispatch({ type: 'renameChat', id: chat.id, title: value })}
+          onDone={actions.stopEditing}
+        />
+      ) : (
+        <>
+          <SidebarMenuButton
+            asChild
+            isActive={rowActive}
+            aria-current={rowActive ? 'true' : undefined}
+            title={title}
+          >
+            <a
+              // A link, not a button: Firefox does not start a drag from a <button>.
+              href={`#${chat.id}`}
+              draggable={persisted}
+              onClick={(event) => {
+                event.preventDefault()
+                actions.openChat(chat)
+              }}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('text/plain', title)
+                actions.setDrag({ id: chat.id, over: null })
+              }}
+              onDragEnd={() => actions.setDrag(null)}
+            >
+              <span className="flex-1 truncate">{title}</span>
+              {persisted && (revStatus === 'overdue' || revStatus === 'due') && !answering && (
+                <span
+                  aria-label={revStatus === 'overdue' ? 'Revision overdue' : 'Revision due today'}
+                  title={revStatus === 'overdue' ? 'Revision overdue' : 'Revision due today'}
+                  className={cn(
+                    'size-1.5 shrink-0 rounded-full',
+                    revStatus === 'overdue' ? 'bg-[var(--marker-red)]' : 'bg-[var(--marker-blue)]',
+                  )}
+                />
+              )}
+              {answering && (
+                <LoaderCircle aria-label="Answering" className="animate-spin text-muted-foreground" />
+              )}
+            </a>
+          </SidebarMenuButton>
+          {persisted && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuAction showOnHover aria-label={`Options for ${title}`}>
+                  <MoreHorizontal />
+                </SidebarMenuAction>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" onCloseAutoFocus={actions.renameAfterMenuCloses}>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    actions.renameOnMenuClose({ kind: 'chat', id: chat.id })
+                  }}
+                >
+                  <Pencil />
+                  Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => actions.togglePin(chat.id)}>
+                  {pinned ? <PinOff /> : <Pin />}
+                  {pinned ? 'Unpin chat' : 'Pin chat'}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={prevId === null}
+                  onSelect={() => actions.placeChat(chat.id, { projectId: chat.projectId, beforeId: prevId })}
+                >
+                  <ArrowUp />
+                  Move up
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={nextId === null}
+                  onSelect={() => actions.placeChat(chat.id, { projectId: chat.projectId, beforeId: afterNextId })}
+                >
+                  <ArrowDown />
+                  Move down
+                </DropdownMenuItem>
+                {projects.length > 1 && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <FolderInput />
+                      Move to
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuPortal>
+                      <DropdownMenuSubContent className="max-w-64">
+                        {projects
+                          .filter((other) => other.id !== chat.projectId)
+                          .map((other) => (
+                            <DropdownMenuItem
+                              key={other.id}
+                              onSelect={() => actions.placeChat(chat.id, { projectId: other.id, beforeId: null })}
+                            >
+                              <span className="truncate">{other.name}</span>
+                            </DropdownMenuItem>
+                          ))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuPortal>
+                  </DropdownMenuSub>
+                )}
+                <DropdownMenuSeparator />
+                {chat.revision ? (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      actions.openCalendar(chat.revision.nextDate)
+                    }}
+                  >
+                    <Calendar />
+                    Revision: {formatShortDate(chat.revision.nextDate, today)}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      actions.dispatch({
+                        type: 'setRevision',
+                        id: chat.id,
+                        revision: createRevisionSchedule(today),
+                      })
+                    }
+                  >
+                    <CalendarPlus />
+                    Schedule revision
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => actions.deleteChat(chat)}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </>
+      )}
+      {isActive && <Outline chat={chat} onSelect={actions.selectExchange} />}
+    </SidebarMenuItem>
+  )
+})
+
+/** Projects, their chats, and the active chat's branch outline. Memoized: every chat is a row here. */
+export const AppSidebar = memo(function AppSidebar({ workspace, labels, isRunning, view, dueCount, today, onOpenCalendar, onOpenChat, dispatch, onSelectExchange }) {
   const { isMobile, setOpenMobile } = useSidebar()
   // null | { kind: 'newProject' } | { kind: 'project', id } | { kind: 'chat', id }
   const [editing, setEditing] = useState(null)
@@ -154,6 +312,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
   const [query, setQuery] = useState('')
   const [pinIds, setPinIds] = useLocalPreference('learn.pins', [])
   const pins = new Set(pinIds)
+  const chatsOf = Map.groupBy(workspace.chats, (chat) => chat.projectId)
   const search = query.trim().toLowerCase()
   const shortcuts = workspace.chats.filter((chat) => search
     ? labels.get(chat.id).toLowerCase().includes(search) || chat.exchanges.some((exchange) =>
@@ -248,6 +407,17 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
     dispatch({ type: 'deleteProject', id: project.id, chatId: crypto.randomUUID() })
   }
 
+  const actions = useStableHandlers({
+    dispatch, dragOver, drop, openChat, placeChat, togglePin, deleteChat, selectExchange, setDrag, stopEditing, renameAfterMenuCloses,
+    renameOnMenuClose: (what) => {
+      renameTarget.current = what
+    },
+    openCalendar: (date) => {
+      onOpenCalendar(date)
+      closeSheet()
+    },
+  })
+
   return (
     <Sidebar>
       <SidebarHeader>
@@ -313,7 +483,7 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
           </SidebarGroup>
         )}
         {!search && workspace.projects.map((project) => {
-          const chats = workspace.chats.filter((chat) => chat.projectId === project.id)
+          const chats = chatsOf.get(project.id) ?? []
           const end = { projectId: project.id, beforeId: null }
           const endTargeted = target?.projectId === project.id && target.beforeId === null
           const open = !collapsed.has(project.id)
@@ -393,163 +563,31 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
                       <SidebarMenu>
                         {chats.map((chat, index) => {
                           const isActive = chat.id === active.id
-                          const rowActive = view === 'chat' && isActive
-                          const title = labels.get(chat.id)
-                          const persisted = chat.exchanges.length > 0
-                          const revStatus = persisted ? revisionStatus(chat.revision, today) : 'unscheduled'
-                          const line =
-                            target?.beforeId === chat.id
-                              ? '-top-px'
-                              : endTargeted && index === chats.length - 1
-                                ? '-bottom-px'
-                                : null
                           return (
-                            <SidebarMenuItem
+                            <ChatRow
                               key={chat.id}
-                              className={drag?.id === chat.id ? 'opacity-50' : undefined}
-                              onDragOver={(event) => dragOver(event, rowTarget(event, chats, index))}
-                              onDrop={(event) => drop(event, rowTarget(event, chats, index))}
-                            >
-                              {line && <span aria-hidden className={`${DROP_LINE} ${line}`} />}
-                              {editing?.kind === 'chat' && editing.id === chat.id ? (
-                                <NameInput
-                                  label="Rename chat"
-                                  initial={chat.title ?? textOf(chat.exchanges[0]?.messages[0]?.content)}
-                                  onSubmit={(value) => dispatch({ type: 'renameChat', id: chat.id, title: value })}
-                                  onDone={stopEditing}
-                                />
-                              ) : (
-                                <>
-                                  <SidebarMenuButton
-                                    asChild
-                                    isActive={rowActive}
-                                    aria-current={rowActive ? 'true' : undefined}
-                                    title={title}
-                                  >
-                                    <a
-                                      // A link, not a button: Firefox does not start a drag from a <button>.
-                                      href={`#${chat.id}`}
-                                      draggable={persisted}
-                                      onClick={(event) => {
-                                        event.preventDefault()
-                                        openChat(chat)
-                                      }}
-                                      onDragStart={(event) => {
-                                        event.dataTransfer.effectAllowed = 'move'
-                                        event.dataTransfer.setData('text/plain', title)
-                                        setDrag({ id: chat.id, over: null })
-                                      }}
-                                      onDragEnd={() => setDrag(null)}
-                                    >
-                                      <span className="flex-1 truncate">{title}</span>
-                                      {persisted && (revStatus === 'overdue' || revStatus === 'due') && !(isActive && isRunning) && (
-                                        <span
-                                          aria-label={revStatus === 'overdue' ? 'Revision overdue' : 'Revision due today'}
-                                          title={revStatus === 'overdue' ? 'Revision overdue' : 'Revision due today'}
-                                          className={cn(
-                                            'size-1.5 shrink-0 rounded-full',
-                                            revStatus === 'overdue' ? 'bg-[var(--marker-red)]' : 'bg-[var(--marker-blue)]',
-                                          )}
-                                        />
-                                      )}
-                                      {isActive && isRunning && (
-                                        <LoaderCircle aria-label="Answering" className="animate-spin text-muted-foreground" />
-                                      )}
-                                    </a>
-                                  </SidebarMenuButton>
-                                  {persisted && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <SidebarMenuAction showOnHover aria-label={`Options for ${title}`}>
-                                          <MoreHorizontal />
-                                        </SidebarMenuAction>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent side="right" align="start" onCloseAutoFocus={renameAfterMenuCloses}>
-                                        <DropdownMenuItem
-                                          onSelect={() => {
-                                            renameTarget.current = { kind: 'chat', id: chat.id }
-                                          }}
-                                        >
-                                          <Pencil />
-                                          Rename
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => togglePin(chat.id)}>
-                                          {pins.has(chat.id) ? <PinOff /> : <Pin />}
-                                          {pins.has(chat.id) ? 'Unpin chat' : 'Pin chat'}
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          disabled={index === 0}
-                                          onSelect={() => placeChat(chat.id, { projectId: project.id, beforeId: chats[index - 1].id })}
-                                        >
-                                          <ArrowUp />
-                                          Move up
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          disabled={index === chats.length - 1}
-                                          onSelect={() => placeChat(chat.id, { projectId: project.id, beforeId: chats[index + 2]?.id ?? null })}
-                                        >
-                                          <ArrowDown />
-                                          Move down
-                                        </DropdownMenuItem>
-                                        {workspace.projects.length > 1 && (
-                                          <DropdownMenuSub>
-                                            <DropdownMenuSubTrigger>
-                                              <FolderInput />
-                                              Move to
-                                            </DropdownMenuSubTrigger>
-                                            <DropdownMenuPortal>
-                                              <DropdownMenuSubContent className="max-w-64">
-                                                {workspace.projects
-                                                  .filter((other) => other.id !== project.id)
-                                                  .map((other) => (
-                                                    <DropdownMenuItem
-                                                      key={other.id}
-                                                      onSelect={() => placeChat(chat.id, { projectId: other.id, beforeId: null })}
-                                                    >
-                                                      <span className="truncate">{other.name}</span>
-                                                    </DropdownMenuItem>
-                                                  ))}
-                                              </DropdownMenuSubContent>
-                                            </DropdownMenuPortal>
-                                          </DropdownMenuSub>
-                                        )}
-                                        <DropdownMenuSeparator />
-                                        {chat.revision ? (
-                                          <DropdownMenuItem
-                                            onSelect={() => {
-                                              onOpenCalendar(chat.revision.nextDate)
-                                              closeSheet()
-                                            }}
-                                          >
-                                            <Calendar />
-                                            Revision: {formatShortDate(chat.revision.nextDate, today)}
-                                          </DropdownMenuItem>
-                                        ) : (
-                                          <DropdownMenuItem
-                                            onSelect={() =>
-                                              dispatch({
-                                                type: 'setRevision',
-                                                id: chat.id,
-                                                revision: createRevisionSchedule(today),
-                                              })
-                                            }
-                                          >
-                                            <CalendarPlus />
-                                            Schedule revision
-                                          </DropdownMenuItem>
-                                        )}
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem variant="destructive" onSelect={() => deleteChat(chat)}>
-                                          <Trash2 />
-                                          Delete
-                                        </DropdownMenuItem>
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </>
-                              )}
-                              {isActive && <Outline chat={chat} onSelect={selectExchange} />}
-                            </SidebarMenuItem>
+                              chat={chat}
+                              title={labels.get(chat.id)}
+                              today={today}
+                              projects={workspace.projects}
+                              isActive={isActive}
+                              rowActive={view === 'chat' && isActive}
+                              answering={isActive && isRunning}
+                              dragging={drag?.id === chat.id}
+                              line={
+                                target?.beforeId === chat.id
+                                  ? '-top-px'
+                                  : endTargeted && index === chats.length - 1
+                                    ? '-bottom-px'
+                                    : null
+                              }
+                              editing={editing?.kind === 'chat' && editing.id === chat.id}
+                              pinned={pins.has(chat.id)}
+                              prevId={chats[index - 1]?.id ?? null}
+                              nextId={chats[index + 1]?.id ?? null}
+                              afterNextId={chats[index + 2]?.id ?? null}
+                              actions={actions}
+                            />
                           )
                         })}
                       </SidebarMenu>
@@ -583,4 +621,4 @@ export function AppSidebar({ workspace, labels, isRunning, view, dueCount, today
       </SidebarFooter>
     </Sidebar>
   )
-}
+})

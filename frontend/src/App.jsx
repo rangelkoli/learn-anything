@@ -13,6 +13,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/com
 import { LessonBar } from "@/components/lesson-bar"
 import { useBranchingChat } from "@/hooks/use-branching-chat"
 import { useLocalPreference } from "@/hooks/use-local-preference"
+import { useStableHandlers } from "@/hooks/use-stable-handlers"
 import { useLesson } from "@/hooks/use-lesson"
 import { a2uiTheme } from "@/lib/a2ui-theme"
 import { learnAnythingUI } from "@/lib/genui"
@@ -95,9 +96,14 @@ function LearnAnythingWorkspace({ saved }) {
   const [stored, setStored] = useState(() => hydrateWorkspace(saved))
   const [save] = useState(() => createSaver(saved, sendChange))
   const defaultRevision = useMemo(() => createRevisionSchedule(today), [today])
+  // A streaming answer replaces its exchange on every token, and only the board shows the text as it grows.
+  // The workspace takes the tree when a question is added and when the run ends, so a token changes
+  // nothing the sidebar, the revision page or the save depend on.
+  const settled = isRunning ? state.exchanges.length : state.exchanges
+  const exchanges = useMemo(() => state.exchanges, [settled]) // eslint-disable-line react-hooks/exhaustive-deps
   const workspace = useMemo(
-    () => workspaceReducer(stored, { type: "save", exchanges: state.exchanges, selectedId: state.selectedId, defaultRevision }),
-    [stored, state.exchanges, state.selectedId, defaultRevision],
+    () => workspaceReducer(stored, { type: "save", exchanges, selectedId: state.selectedId, defaultRevision }),
+    [stored, exchanges, state.selectedId, defaultRevision],
   )
   const due = useMemo(() => {
     const { overdue, dueToday } = buildCalendarIndex(workspace, today)
@@ -117,7 +123,7 @@ function LearnAnythingWorkspace({ saved }) {
   const asked = lesson.view ? askedStep(lesson.view) : null
   const submit = (text) => (empty ? send(text) : send(text, asked))
 
-  // A streaming answer replaces its exchange on every token; waiting for the run to end writes it once.
+  // Waiting for the run to end writes the answer once.
   useEffect(() => {
     if (!isRunning) save(workspace)
   }, [save, workspace, isRunning])
@@ -156,6 +162,15 @@ function LearnAnythingWorkspace({ saved }) {
   const startOver = () =>
     dispatchWorkspace({ type: "newChat", id: crypto.randomUUID(), projectId: activeChat(workspace).projectId })
 
+  function selectExchange(id) {
+    setView("chat")
+    chat.select(id)
+    lesson.show()
+  }
+
+  // The sidebar and the revision page are memoized: with these they render only when what they show changes.
+  const stable = useStableHandlers({ dispatchWorkspace, openCalendar, openChatView, selectExchange, startOver })
+
   return (
     <>
       <AppSidebar
@@ -165,14 +180,10 @@ function LearnAnythingWorkspace({ saved }) {
         view={view}
         dueCount={dueCount}
         today={today}
-        onOpenCalendar={openCalendar}
-        onOpenChat={openChatView}
-        dispatch={dispatchWorkspace}
-        onSelectExchange={(id) => {
-          setView("chat")
-          chat.select(id)
-          lesson.show()
-        }}
+        onOpenCalendar={stable.openCalendar}
+        onOpenChat={stable.openChatView}
+        dispatch={stable.dispatchWorkspace}
+        onSelectExchange={stable.selectExchange}
       />
       <SidebarInset className="min-w-0">
         {(sidebar.isMobile || !sidebar.open) && (
@@ -204,9 +215,9 @@ function LearnAnythingWorkspace({ saved }) {
               workspace={workspace}
               today={today}
               request={revise}
-              onOpenChat={openChatView}
-              onStartNewChat={startOver}
-              dispatch={dispatchWorkspace}
+              onOpenChat={stable.openChatView}
+              onStartNewChat={stable.startOver}
+              dispatch={stable.dispatchWorkspace}
             />
           </div>
         ) : (
