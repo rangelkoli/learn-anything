@@ -1,0 +1,11 @@
+{
+  "name": "learn-anything-waitlist",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-08-01",
+  "assets": { "directory": "./out", "not_found_handling": "404-page" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "learn-anything-waitlist",
+    "database_id": "659b1635-50bd-4de9-829f-cc87bb227e78"
+  }]
+}
