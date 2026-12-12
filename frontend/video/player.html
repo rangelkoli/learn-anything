@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Live lesson</title>
+<style>@font-face{font-family:Board;src:url(board.woff2);font-weight:300 800}body{margin:5vh auto;width:min(94%,1000px);background:#172b38;color:white;font:17px system-ui}canvas{width:100%;border-radius:16px}button{background:#c0f3de;border:0;border-radius:24px;padding:12px 24px;font:inherit;cursor:pointer}section{display:flex;gap:12px;align-items:center;margin-top:16px}p{text-align:center;min-height:3em}span{margin-left:auto}a{color:#c0f3de}</style>
+<canvas width="1280" height="720"></canvas>
+<section><button id="play" disabled>Play</button><button id="back">↶ Scene</button><span></span></section><p></p>
+<script>
+/*DRAW*/
+const ctx=document.querySelector('canvas').getContext('2d'),audio=new Audio(),clips=[],play=document.querySelector('#play')
+let index=0,want=false,loaded=-1,ready=false
+function load(){
+ if(!ready||!clips[index])return
+ document.title=clips[index].topic;if(loaded!==index){loaded=index;audio.src=index+'.wav'}
+ play.disabled=false
+ if(want)audio.play().catch(()=>{want=false})
+}
+function poll(){
+ const el=document.createElement('script')
+ el.src='state.js?t='+Date.now()
+ el.onload=()=>{clips.splice(0,clips.length,...window.state);if(loaded!==index)load();el.remove();if(clips.length<7)setTimeout(poll,300)}
+ el.onerror=()=>{el.remove();setTimeout(poll,500)}
+ document.head.append(el)
+}
+document.fonts.load('600 32px Board').then(()=>{ready=true;poll()})
+play.onclick=()=>{want=!want;if(want)load();else audio.pause()}
+document.querySelector('#back').onclick=()=>{index=Math.max(0,index-1);audio.currentTime=0;load()}
+audio.onended=()=>{if(index===6){want=false;index=0}else index++;load()}
+function tick(){
+ const s=clips[index],f=Math.floor(audio.currentTime*30)
+ if(s&&loaded===index){draw(ctx,s,f);document.querySelector('p').textContent=s.lines[+(f>=s.cut)]}
+ document.querySelector('span').textContent=s?'Scene '+(index+1)+' / 7':'Preparing scene '+(index+1)
+ play.textContent=want?'Pause':'Play';requestAnimationFrame(tick)
+}
+tick()
+</script>

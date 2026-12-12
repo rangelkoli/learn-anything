@@ -200,12 +200,7 @@ Each step leaves something usable.
 
 ## Videos, later
 
-Videos are a separate project with their own design, after this one. Already worked out:
-
-- Claude writes scene data, never Remotion code. The app's own React scenes play it in the browser.
-- An `ExplainerVideo` component in a lesson or chat reply offers the video. Nothing is generated until you press its button.
-- Narration audio sets the timing, using a text-to-speech service that returns timestamps.
-- MP4 download renders in the browser.
+Videos are a separate project with their own design in `2026-12-11-explainer-video-design.md`. That design replaces what was worked out here earlier: Claude now writes Remotion code, the first answer gets a video without a button press, the voice runs on this computer, and the server renders the MP4.
 
 Saved lessons are OpenUI text, so they can include videos later without changing the database.
 

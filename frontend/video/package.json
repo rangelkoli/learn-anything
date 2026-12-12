@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/shantell-sans": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "lucide": "^1.90.0",
+    "wawoff2": "^2.0.1"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  },
+  "scripts": {
+    "test": "node --test test.mjs"
+  }
+}

@@ -1,0 +1,181 @@
+[
+  {
+    "kind": "concept",
+    "title": "The moon is a lantern",
+    "labels": [
+      "Moon",
+      "Lantern"
+    ],
+    "icons": [
+      "Moon",
+      "Lamp"
+    ],
+    "lines": [
+      "Picture a poet writing that the moon is a silver lantern.",
+      "We know the moon is not a lamp, so why does this work?"
+    ],
+    "notes": [
+      "The subject is the moon.",
+      "The image is a lantern."
+    ],
+    "focus": [
+      0,
+      1
+    ],
+    "values": []
+  },
+  {
+    "kind": "compare",
+    "title": "What carries across?",
+    "labels": [
+      "A pool of light",
+      "A metal handle"
+    ],
+    "icons": [
+      "Lightbulb",
+      "Hand"
+    ],
+    "lines": [
+      "A lantern makes a small pool of light in a dark place.",
+      "We imagine that glow around the moon without picturing a metal handle."
+    ],
+    "notes": [
+      "Keep the glow.",
+      "Leave the handle behind."
+    ],
+    "focus": [
+      0,
+      1
+    ],
+    "values": []
+  },
+  {
+    "kind": "flow",
+    "title": "From image to feeling",
+    "labels": [
+      "Lantern",
+      "Light",
+      "Safety"
+    ],
+    "icons": [
+      "Lamp",
+      "Sun",
+      "House"
+    ],
+    "lines": [
+      "A lantern can help a traveler find a path through the darkness.",
+      "That association can make the night sky feel welcoming and safe."
+    ],
+    "notes": [
+      "An object suggests an experience.",
+      "The experience brings a feeling."
+    ],
+    "focus": [
+      0,
+      2
+    ],
+    "values": []
+  },
+  {
+    "kind": "compare",
+    "title": "Change one word",
+    "labels": [
+      "Lantern",
+      "Spotlight"
+    ],
+    "icons": [
+      "Lamp",
+      "Flashlight"
+    ],
+    "lines": [
+      "Now replace the lantern with a spotlight and picture the moon again.",
+      "The same bright sky might suddenly make you feel watched."
+    ],
+    "notes": [
+      "A lantern can guide you.",
+      "A spotlight can expose you."
+    ],
+    "focus": [
+      0,
+      1
+    ],
+    "values": []
+  },
+  {
+    "kind": "tree",
+    "title": "Extend the image",
+    "labels": [
+      "Lantern",
+      "Wick",
+      "Glass",
+      "Flame"
+    ],
+    "icons": [
+      "Lamp",
+      "Cable",
+      "Square",
+      "Flame"
+    ],
+    "lines": [
+      "An extended metaphor stays with the original image across several lines.",
+      "The poet might imagine a cloud as smoke curling above the flame."
+    ],
+    "notes": [
+      "Stay with one image.",
+      "Use its details to build the next line."
+    ],
+    "focus": [
+      0,
+      3
+    ],
+    "values": []
+  },
+  {
+    "kind": "array",
+    "title": "Find the subject",
+    "labels": [
+      "Moon",
+      "is",
+      "lantern"
+    ],
+    "icons": [],
+    "lines": [
+      "Look back at the sentence and find what the poet is describing.",
+      "Then find the borrowed image that changes how we see it."
+    ],
+    "notes": [
+      "What are we looking at?",
+      "What does the poet call it?"
+    ],
+    "focus": [
+      0,
+      2
+    ],
+    "values": []
+  },
+  {
+    "kind": "concept",
+    "title": "Try your own",
+    "labels": [
+      "A busy street",
+      "A rushing river"
+    ],
+    "icons": [
+      "Building",
+      "Waves"
+    ],
+    "lines": [
+      "Imagine a busy street as a river flowing past your window.",
+      "What do the cars become, and what might count as a wave?"
+    ],
+    "notes": [
+      "Start with a familiar place.",
+      "Follow the image into one more detail."
+    ],
+    "focus": [
+      0,
+      1
+    ],
+    "values": []
+  }
+]

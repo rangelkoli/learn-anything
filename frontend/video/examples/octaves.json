@@ -1,0 +1,179 @@
+[
+  {
+    "kind": "concept",
+    "title": "Defining Frequency",
+    "lines": [
+      "Frequency represents the count of vibrations occurring within every single passing second interval.",
+      "We measure this physical property using a specific unit which is called hertz."
+    ],
+    "notes": [
+      "Vibrations per second.",
+      "Hertz is the unit."
+    ],
+    "labels": [
+      "Vibration",
+      "Hertz"
+    ],
+    "values": [],
+    "focus": [
+      0,
+      1
+    ],
+    "icons": [
+      "Activity",
+      "Gauge"
+    ]
+  },
+  {
+    "kind": "flow",
+    "title": "A Tuning Fork",
+    "lines": [
+      "A tuning fork marked four hundred and forty hertz vibrates four hundred and forty times each second.",
+      "That gives us the musical note A four."
+    ],
+    "notes": [
+      "440 Hz means 440 cycles per second.",
+      "We call this note A4."
+    ],
+    "labels": [
+      "440 vibrations per second",
+      "A4"
+    ],
+    "values": [],
+    "focus": [
+      0,
+      1
+    ],
+    "icons": [
+      "Music",
+      "Disc"
+    ]
+  },
+  {
+    "kind": "line",
+    "title": "Frequency Observation (Hz)",
+    "lines": [
+      "Doubling the frequency shifts the pitch upward to reach a higher musical octave.",
+      "We see the numbers change sequentially as we move between those musical notes."
+    ],
+    "notes": [
+      "Start at 220 Hz.",
+      "Each step doubles the frequency."
+    ],
+    "labels": [
+      "A3",
+      "A4",
+      "A5",
+      "A6"
+    ],
+    "values": [
+      220,
+      440,
+      880,
+      1760
+    ],
+    "focus": [
+      0,
+      3
+    ],
+    "icons": []
+  },
+  {
+    "kind": "equation",
+    "title": "The Doubling Rule",
+    "lines": [
+      "Double four hundred and forty hertz and you get eight hundred and eighty hertz, or A five.",
+      "Halving that frequency takes us back down one octave to A four."
+    ],
+    "notes": [
+      "Double to go up one octave.",
+      "Halve to go down one octave."
+    ],
+    "labels": [
+      "440 Hz × 2 = 880 Hz",
+      "880 Hz ÷ 2 = 440 Hz"
+    ],
+    "values": [],
+    "focus": [
+      0,
+      1
+    ],
+    "icons": []
+  },
+  {
+    "kind": "waves",
+    "title": "Wave Pattern Alignment",
+    "lines": [
+      "Two cycles of the higher tone fit inside one cycle of the lower tone.",
+      "Their patterns line up again each time the lower tone completes a cycle."
+    ],
+    "notes": [
+      "Two cycles match one.",
+      "Patterns align regularly."
+    ],
+    "labels": [
+      "440 Hz",
+      "880 Hz"
+    ],
+    "values": [
+      440,
+      880
+    ],
+    "focus": [
+      0,
+      1
+    ],
+    "icons": []
+  },
+  {
+    "kind": "compare",
+    "title": "Adding vs Multiplying",
+    "lines": [
+      "Adding 440 creates unequal intervals rather than the intended shift of one octave.",
+      "Multiplying by two preserves the necessary ratio for a perfect musical octave jump."
+    ],
+    "notes": [
+      "880 + 440 = 1320 Hz",
+      "880 × 2 = 1760 Hz"
+    ],
+    "labels": [
+      "Addition",
+      "Multiplication"
+    ],
+    "values": [],
+    "focus": [
+      0,
+      1
+    ],
+    "icons": [
+      "Plus",
+      "X"
+    ]
+  },
+  {
+    "kind": "concept",
+    "title": "Musical Key Takeaway",
+    "lines": [
+      "Octaves rely on frequency ratios instead of fixed numerical differences between the notes.",
+      "You now understand why doubling frequency effectively raises pitch to the next octave."
+    ],
+    "notes": [
+      "Ratios define octaves.",
+      "Doubling raises pitch."
+    ],
+    "labels": [
+      "Same frequency ratio",
+      "Same interval"
+    ],
+    "values": [],
+    "focus": [
+      0,
+      1
+    ],
+    "icons": [
+      "Book",
+      "Sigma",
+      "Music"
+    ]
+  }
+]
