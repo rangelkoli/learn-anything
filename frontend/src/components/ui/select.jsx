@@ -3,7 +3,6 @@ import { cn } from 'cn'
 import { Select as Primitive } from 'radix-ui'
 
 export const Select = Primitive.Root
-export const SelectGroup = Primitive.Group
 export const SelectValue = Primitive.Value
 
 /** A pill that shows the current choice. `children` replaces the selected item's own text. */
@@ -47,17 +46,7 @@ export function SelectContent({ className, children, side = 'top', align = 'star
   )
 }
 
-export function SelectLabel({ className, ...props }) {
-  return (
-    <Primitive.Label
-      className={cn('px-2.5 pt-2 pb-1 text-xs text-muted-foreground select-none', className)}
-      {...props}
-    />
-  )
-}
-
-/** `description` sits under the label. */
-export function SelectItem({ className, children, description, ...props }) {
+export function SelectItem({ className, children, ...props }) {
   return (
     <Primitive.Item
       data-slot="select-item"
@@ -67,10 +56,7 @@ export function SelectItem({ className, children, description, ...props }) {
       )}
       {...props}
     >
-      <span className="flex min-w-0 flex-1 flex-col">
-        <Primitive.ItemText>{children}</Primitive.ItemText>
-        {description && <span className="text-xs leading-4 text-muted-foreground">{description}</span>}
-      </span>
+      <Primitive.ItemText>{children}</Primitive.ItemText>
       <Primitive.ItemIndicator className="absolute right-2.5 inline-flex items-center">
         <Check aria-hidden="true" className="size-4" />
       </Primitive.ItemIndicator>

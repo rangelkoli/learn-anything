@@ -1,23 +1,33 @@
-import { useContext, useRef, useState } from 'react'
-import { ArrowUp, CornerDownLeft, CornerDownRight, Square, Zap } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  ArrowUp,
+  CalendarDays,
+  CircleHelp,
+  CornerDownLeft,
+  CornerDownRight,
+  Lightbulb,
+  Shapes,
+  Square,
+} from 'lucide-react'
 import { useCopilotChatConfiguration } from '@copilotkit/react-core/v2'
 import { cn } from 'cn'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CHAT_AGENTS, findChatModel, resolveChatSelection } from '@/lib/chat-agents'
-import { ChatSelectionContext } from '@/lib/chat-agent-context'
+import { ModelPicker } from '@/components/model-picker'
 import { COMPOSER_ACTIONS, getComposerMode, shouldSubmitOnKeyDown } from '@/lib/composer-state'
 
 const starters = [
-  { label: 'Explain', prompt: 'Explain ' },
-  { label: 'Quiz me', prompt: 'Quiz me on ' },
-  { label: 'Draw a diagram', prompt: 'Draw a diagram of ' },
-  { label: 'Study plan', prompt: 'Create a study plan for ' },
+  { label: 'Explain', prompt: 'Explain ', Icon: Lightbulb },
+  { label: 'Quiz me', prompt: 'Quiz me on ', Icon: CircleHelp },
+  { label: 'Draw a diagram', prompt: 'Draw a diagram of ', Icon: Shapes },
+  { label: 'Study plan', prompt: 'Create a study plan for ', Icon: CalendarDays },
 ]
 
+const ACTION_BUTTON_ON =
+  'cursor-pointer bg-[linear-gradient(#3a3a3a,#0f0f0f)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.24),0_0_0_1px_#000,0_2px_4px_rgb(0_0_0/0.3)] active:scale-95 dark:bg-[linear-gradient(#fff,#cfcfcf)] dark:text-[#111] dark:shadow-[inset_0_1px_0_#fff,0_2px_6px_rgb(0_0_0/0.6)]'
+
 const ACTION_BUTTON_STYLES = {
-  idle: 'bg-foreground/[0.08] text-muted-foreground/50 dark:bg-white/[0.08] dark:text-white/30 cursor-default',
-  ready: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 active:scale-95 cursor-pointer',
-  busy: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 active:scale-95 cursor-pointer',
+  idle: 'cursor-default bg-foreground/[0.07] text-foreground/[0.32]',
+  ready: ACTION_BUTTON_ON,
+  busy: ACTION_BUTTON_ON,
 }
 
 const ACTION_ICONS = {
@@ -56,14 +66,14 @@ const STATUS = {
   ),
 }
 
-// Switching to a model without fast mode drops the speed back to standard.
-function pick(next) {
-  const { chatModel, chatSpeed } = resolveChatSelection(next)
-  return { chatModel, chatSpeed }
-}
+const STRIP_ITEM_CLASS = 'flex h-9 items-center gap-1.5 rounded-full sm:h-[30px]'
 
-const REPLY_CONTEXT_CLASS =
-  'mx-2 mt-2 flex items-center gap-2 rounded-2xl bg-foreground/[0.045] px-3 py-2 text-left text-[13px] leading-5 text-muted-foreground dark:bg-white/[0.06]'
+const STRIP_BUTTON_CLASS =
+  'cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50'
+
+const STRIP_HOVER_CLASS = 'hover:bg-foreground/[0.06] hover:text-foreground'
+
+const REPLY_CONTEXT_CLASS = cn(STRIP_ITEM_CLASS, 'min-w-0 flex-1 px-2.5 text-left')
 
 export function Composer({
   onSubmitMessage,
@@ -80,9 +90,8 @@ export function Composer({
   const placeholder = config?.labels?.chatInputPlaceholder ?? 'Ask about any topic'
   const mode = getComposerMode({ isRunning, draft })
   const action = COMPOSER_ACTIONS[mode]
-  const { selection, setSelection } = useContext(ChatSelectionContext)
-  const { chatModel, chatSpeed } = selection
-  const { agent, model } = findChatModel(chatModel)
+  const activeStarter = starters.find((item) => draft.startsWith(item.prompt))
+  const strip = replyingTo ? 'reply' : docked ? null : 'starters'
 
   function submit() {
     if (mode !== 'ready' || !onSubmitMessage) return
@@ -102,14 +111,14 @@ export function Composer({
 
   function handleSurfaceClick(event) {
     // The picker's menu is portalled, yet its clicks still bubble here through React.
-    if (!event.target.closest('button, [role="listbox"]')) textareaRef.current?.focus()
+    if (!event.target.closest('button, [role="menu"]')) textareaRef.current?.focus()
   }
 
   const replyContext = (
     <>
       <CornerDownRight aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="shrink-0">Asking about</span>
-      <span className="min-w-0 truncate text-foreground/85">{replyingTo}</span>
+      <span className="min-w-0 truncate text-foreground">{replyingTo}</span>
     </>
   )
 
@@ -129,136 +138,108 @@ export function Composer({
       }
     >
       <div className="pointer-events-auto mx-auto w-full max-w-3xl px-4">
-        <div
-          role="group"
-          data-slot="composer"
-          data-testid="copilot-chat-input"
-          data-mode={mode}
-          onClick={handleSurfaceClick}
-          className={cn(
-            'group/composer relative flex flex-col overflow-hidden rounded-[20px] border transition-[border-color,box-shadow,background-color] duration-200 ease-out cursor-text',
-            'border-input bg-card shadow-xs hover:border-foreground/25 focus-within:border-foreground/35',
-          )}
-        >
-          {replyingTo &&
-            (onShowReplyContext ? (
-              <button
-                type="button"
-                data-slot="composer-reply-context"
-                title="Show it on the board"
-                onClick={onShowReplyContext}
-                className={cn(
-                  REPLY_CONTEXT_CLASS,
-                  'w-[calc(100%-1rem)] cursor-pointer transition-colors hover:bg-foreground/[0.07] dark:hover:bg-white/[0.09] outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                )}
-              >
-                {replyContext}
-              </button>
-            ) : (
-              <div data-slot="composer-reply-context" className={REPLY_CONTEXT_CLASS}>
-                {replyContext}
-              </div>
-            ))}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              submit()
-            }}
-            className="flex flex-col"
-          >
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              aria-label="Message"
-              placeholder={placeholder}
-              autoFocus={autoFocus}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={handleKeyDown}
-              className="composer-scroll block field-sizing-content min-h-[56px] max-h-48 w-full resize-none bg-transparent px-5 pt-4 pb-2 text-base leading-6 text-foreground caret-foreground outline-none placeholder:text-muted-foreground selection:bg-foreground/15"
-            />
-            <div data-slot="composer-toolbar" className="flex items-center justify-between gap-3 px-3 pb-3 pt-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Select
-                  value={chatModel}
-                  disabled={mode === 'busy'}
-                  onValueChange={(next) => setSelection(pick({ chatModel: next, chatSpeed }))}
-                >
-                  <SelectTrigger aria-label="Model" />
-                  <SelectContent>
-                    {CHAT_AGENTS.map((entry) => (
-                      <SelectGroup key={entry.id}>
-                        <SelectLabel>{entry.label}</SelectLabel>
-                        {entry.models.map((option) => (
-                          <SelectItem key={option.id} value={option.id}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={chatSpeed}
-                  disabled={mode === 'busy'}
-                  onValueChange={(next) => setSelection(pick({ chatModel, chatSpeed: next }))}
-                >
-                  <SelectTrigger aria-label="Speed" className="shrink-0">
-                    {chatSpeed === 'fast' && <Zap aria-hidden="true" className="size-3.5 fill-current" />}
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-w-64">
-                    <SelectItem value="standard" description="Normal speed and usage.">
-                      Standard
-                    </SelectItem>
-                    <SelectItem
-                      value="fast"
-                      disabled={!model.fast}
-                      description={model.fast ? agent.fastNote : `Not available for ${model.label}.`}
+        <div className="rounded-[28px] bg-[color-mix(in_srgb,var(--foreground)_4.5%,var(--background))] p-[5px] ring-1 ring-foreground/[0.07] dark:bg-[color-mix(in_srgb,var(--foreground)_6%,var(--background))]">
+          {strip && (
+            <div className="flex [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-1 pt-[3px] pb-[7px] text-[13px] text-muted-foreground [&::-webkit-scrollbar]:hidden">
+              {strip === 'starters' &&
+                starters.map(({ label, prompt, Icon }) => {
+                  const active = activeStarter?.prompt === prompt
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={active}
+                      className={cn(
+                        STRIP_ITEM_CLASS,
+                        STRIP_BUTTON_CLASS,
+                        'shrink-0 px-[11px] font-medium whitespace-nowrap',
+                        active
+                          ? 'bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] ring-1 ring-foreground/[0.09]'
+                          : STRIP_HOVER_CLASS,
+                      )}
+                      onClick={() => {
+                        const topic = draft.slice((activeStarter?.prompt ?? '').length)
+                        setDraft(prompt + topic)
+                        textareaRef.current?.focus()
+                      }}
                     >
-                      Fast
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex min-w-0 items-center gap-3">
-                {STATUS[mode]}
-                <button
-                  key={action.key}
-                  type={action.type}
-                  aria-label={action.label}
-                  aria-disabled={action.disabled || undefined}
-                  onClick={mode === 'busy' ? onStop : undefined}
-                  className={cn(
-                    'inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none',
-                    ACTION_BUTTON_STYLES[mode],
-                  )}
-                >
-                  {ACTION_ICONS[mode]}
-                </button>
-              </div>
+                      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                      {label}
+                    </button>
+                  )
+                })}
+              {strip === 'reply' &&
+                (onShowReplyContext ? (
+                  <button
+                    type="button"
+                    data-slot="composer-reply-context"
+                    title="Show it on the board"
+                    onClick={onShowReplyContext}
+                    className={cn(REPLY_CONTEXT_CLASS, STRIP_BUTTON_CLASS, STRIP_HOVER_CLASS)}
+                  >
+                    {replyContext}
+                  </button>
+                ) : (
+                  <div data-slot="composer-reply-context" className={REPLY_CONTEXT_CLASS}>
+                    {replyContext}
+                  </div>
+                ))}
             </div>
-          </form>
-        </div>
-        {!docked && (
-          <div className="mt-3 flex flex-wrap justify-center gap-2">
-            {starters.map(({ label, prompt }) => (
-              <button
-                key={label}
-                type="button"
-                className="h-9 cursor-pointer rounded-full border border-border bg-transparent px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => {
-                  const prefix = starters.find((item) => draft.startsWith(item.prompt))?.prompt ?? ''
-                  const topic = draft.slice(prefix.length)
-                  setDraft(prompt + topic)
-                  textareaRef.current?.focus()
-                }}
-              >
-                {label}
-              </button>
-            ))}
+          )}
+          <div
+            role="group"
+            data-slot="composer"
+            data-testid="copilot-chat-input"
+            data-mode={mode}
+            onClick={handleSurfaceClick}
+            className={cn(
+              'group/composer relative flex cursor-text flex-col overflow-hidden rounded-[23px] bg-card transition-shadow duration-200 ease-out',
+              'shadow-[0_8px_18px_-10px_rgb(0_0_0/0.18)] ring-1 ring-foreground/[0.09] dark:inset-shadow-[0_1px_0_rgb(255_255_255/0.06)] dark:ring-white/10',
+              'focus-within:shadow-[0_8px_18px_-10px_rgb(0_0_0/0.18),0_0_0_5px_color-mix(in_srgb,var(--brand)_18%,transparent)] focus-within:ring-[1.5px] focus-within:ring-brand dark:focus-within:ring-brand',
+            )}
+          >
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                submit()
+              }}
+              className="flex flex-col"
+            >
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                aria-label="Message"
+                placeholder={placeholder}
+                autoFocus={autoFocus}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={handleKeyDown}
+                className="composer-scroll block field-sizing-content max-h-48 min-h-[52px] w-full resize-none bg-transparent px-[18px] pt-4 pb-1 text-[17px] leading-[26px] text-foreground caret-brand outline-none selection:bg-foreground/15 placeholder:text-foreground/[0.38]"
+              />
+              <div data-slot="composer-toolbar" className="flex items-center justify-between gap-3 px-2.5 pt-2 pb-2.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <ModelPicker disabled={mode === 'busy'} />
+                </div>
+                <div className="flex min-w-0 items-center gap-3">
+                  {STATUS[mode]}
+                  <button
+                    key={action.key}
+                    type={action.type}
+                    aria-label={action.label}
+                    aria-disabled={action.disabled || undefined}
+                    onClick={mode === 'busy' ? onStop : undefined}
+                    className={cn(
+                      'inline-flex h-[34px] w-11 shrink-0 items-center justify-center rounded-[11px] transition-[background-color,color,transform,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none',
+                      ACTION_BUTTON_STYLES[mode],
+                    )}
+                  >
+                    {ACTION_ICONS[mode]}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
-        )}
+        </div>
       </div>
     </div>
   )

@@ -232,7 +232,7 @@ function LearnAnythingWorkspace({ saved }) {
             )}
           >
             {empty && (
-              <h2 className="px-4 pb-5 text-center text-3xl font-medium tracking-tight text-balance sm:text-4xl">
+              <h2 className="mx-auto w-full max-w-3xl px-[38px] pb-5 text-3xl leading-[1.08] font-semibold tracking-[-0.045em] text-balance sm:text-[2.5rem]">
                 What do you want to learn?
               </h2>
             )}

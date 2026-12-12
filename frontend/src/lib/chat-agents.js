@@ -4,6 +4,7 @@
  * Every model the picker offers, grouped by the CLI that runs it. Model ids are passed to the
  * CLIs as-is and are unique across agents, so a model id alone names its agent.
  * `fast`: the CLI can run this model in its faster, costlier tier from a one-shot run.
+ * `hint`: a few words on what the model is good for, shown beside it in the picker.
  */
 export const CHAT_AGENTS = [
   {
@@ -11,11 +12,11 @@ export const CHAT_AGENTS = [
     label: 'Claude',
     fastNote: 'Up to 2.5x faster. Billed to usage credits.',
     models: [
-      { id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true },
+      { id: 'claude-opus-5-5', label: 'Opus 5.5', hint: 'Strong on hard topics', fast: true },
       // Claude Code only turns fast mode on for Fable from an interactive session.
-      { id: 'claude-fable-5-2', label: 'Fable 5.2', fast: false },
-      { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', fast: false },
-      { id: 'claude-haiku-5-5', label: 'Haiku 5.5', fast: false },
+      { id: 'claude-fable-5-2', label: 'Fable 5.2', hint: 'Most capable', fast: false },
+      { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', hint: 'Balanced for everyday', fast: false },
+      { id: 'claude-haiku-5-5', label: 'Haiku 5.5', hint: 'Quick and light', fast: false },
     ],
   },
   {
@@ -23,9 +24,9 @@ export const CHAT_AGENTS = [
     label: 'Codex',
     fastNote: 'Up to 2x faster. Uses more of your plan.',
     models: [
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', fast: true },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', fast: true },
-      { id: 'gpt-6-luna', label: 'GPT-6 Luna', fast: true },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', hint: 'Everyday go-to', fast: true },
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', hint: 'Complex problems', fast: true },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', hint: 'For easier questions', fast: true },
     ],
   },
 ]
