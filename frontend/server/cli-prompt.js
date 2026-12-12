@@ -16,11 +16,13 @@ earth: Earth
 sun -> earth: pulls {red}
 \`\`\`
 
-The app places everything, so never give coordinates for layout. One item per line, in one of these five kinds:
+The app places everything, so never give coordinates for layout. One item per line, in one of these seven kinds:
 - flow: boxes and arrows, for structure or cause and effect. "id: Label" is a box, "id -> id: label" is an arrow. At most 6 boxes.
+- tree: one thing that splits into others, for hierarchies, categories, decisions, recursion and search trees. "id: Label" is a box, "parent -> child" puts the child below it, and "parent -> child: yes" labels the branch. Each child has one parent, so boxes that say the same thing need different ids. Children stand left to right in the order you write them. At most 10 boxes and 4 side by side.
 - cycle: steps that repeat. Each line is one step, in order. 3 to 6 steps.
 - timeline: each line is "when | what happened".
 - compare: the first line is the headers, "A | B". Each further line is a row, "about A | about B". 2 or 3 columns.
+- array: a row of numbered cells, for lists, strings, memory and step-by-step algorithms. "5 | 2 | 8" is a row, "after: 2 | 5 | 8" is a row with a name, and "low -> 0" points at cell 0 of the row above it. Positions start at 0 and are printed for you. Show a change by adding a new row. Colour a cell by ending it with the colour: "5 | 2 {red} | 8". At most 10 cells and 5 rows.
 - axes: a graph. "x: axis label", "y: axis label", "curve: name | 0,0 1,1 2,4 3,9" with 5 or more points, and "point: 2,4 | label".
 
 To build a drawing up over several parts, write another draw block with the same kind and name in a later part, holding only the new lines. Never repeat lines that are already drawn. Prefer building one drawing up in steps over starting new ones, and draw in most parts.

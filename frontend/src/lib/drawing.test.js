@@ -14,9 +14,11 @@ function assertSound(drawing) {
 
 const SAMPLES = {
   flow: lines('sun: The Sun {red}\nearth: Earth\nsun -> earth: pulls {red}', 'moon: Moon\nearth -> moon'),
+  tree: lines('pet: Pet?\npet -> dog: yes {green}\ndog: Dog', 'pet -> wolf: no\nwolf: Wolf'),
   cycle: lines('Evaporation\nClouds form', 'Rain {blue}\nRivers flow back to the sea'),
   timeline: lines('1914 | War begins\n1918 | War ends {green}', '1919: Treaty of Versailles'),
   compare: lines('Mitosis | Meiosis\n2 cells | 4 cells', 'same DNA | mixed DNA'),
+  array: lines('before: 5 | 2 {red} | 8\ni -> 1 {red}', 'after: 2 | 5 | 8\ni -> 2\nj -> 2'),
   axes: lines('x: Time\ny: Money\ncurve: compound {green} | 0,1 1,2 2,4 3,8', 'point: 2,4 | doubled twice'),
 }
 
@@ -43,6 +45,38 @@ test('boxes never overlap', () => {
     const boxes = of(drawing, 'box')
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.ok(apart(a, b))))
   }
+})
+
+test('tree: children hang below their parent, in the order they were written', () => {
+  const edges = ['8 -> 3', '8 -> 10', '3 -> 1', '3 -> 6', '10 -> 9', '10 -> 14', '6 -> 4', '6 -> 7']
+  const drawing = layoutDrawing('tree', lines(edges.join('\n')))
+  const spot = (id) => drawing.shapes.find(({ key }) => key === `${id}:text`)
+  for (const [parent, child] of edges.map((edge) => edge.split(' -> '))) assert.ok(spot(parent).y < spot(child).y)
+  for (const [left, right] of [['3', '10'], ['1', '6'], ['9', '14'], ['4', '7']]) assert.ok(spot(left).x < spot(right).x)
+  assert.ok(of(drawing, 'line').every(({ arrow }) => !arrow))
+})
+
+test('tree: a second parent and a loop are skipped', () => {
+  const drawing = layoutDrawing('tree', lines('a -> b -> c\nd -> c\nc -> a'))
+  assert.deepEqual(of(drawing, 'line').map(({ key }) => key), ['a->b', 'b->c'])
+})
+
+test('array: pointers land under their cell of the row above, and stray ones are skipped', () => {
+  const drawing = layoutDrawing('array', lines('low -> 0\n3 | 5 {red} | k:1\nlow -> 1\nhigh -> 1\nfar -> 3'))
+  const cells = of(drawing, 'box')
+  assert.equal(cells.length, 3)
+  assert.equal(cells.find(({ key }) => key === 'cell0:1').color, 'red')
+  assert.deepEqual(words(drawing), ['0', '1', '2', '3', 'k:1', '5', 'low', 'high'])
+  const [pointer, ...others] = of(drawing, 'line')
+  assert.equal(others.length, 0)
+  const cell = cells.find(({ key }) => key === 'cell0:1')
+  assert.equal(pointer.points[1][0], cell.x + cell.width / 2)
+  assert.ok(pointer.points[1][1] > cell.y + cell.height)
+})
+
+test('array: ten cells and a row name fit the drawing column', () => {
+  const row = Array.from({ length: 10 }, (_, i) => i + 10).join(' | ')
+  assert.ok(layoutDrawing('array', lines(`after: ${row}`)).width <= DRAWING_WIDTH)
 })
 
 test('axes: higher values sit higher, and negative ones move the axis inside', () => {

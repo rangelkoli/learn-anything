@@ -13,7 +13,7 @@ Answers are short and arrive one small part at a time, written and drawn by hand
 - A part is one idea: about 25 words and at most one drawing or visual. Usually 4 to 8 parts, fewer for simple questions.
 - The board fills up. Earlier parts stay, slightly faded, and the camera follows the newest one.
 - Notes are on the left and the drawing they describe is on the right. Later parts add to the same drawing.
-- Five hand-drawn kinds: boxes and arrows, cycle, timeline, comparison, and a graph on axes. The AI describes the content; the app places it.
+- Seven hand-drawn kinds: boxes and arrows, tree, cycle, timeline, comparison, array, and a graph on axes. The AI describes the content; the app places it.
 - Click a part to circle it and ask about it. With nothing clicked, a question is about the newest part.
 - A follow-up gets its own area below, joined by an arrow. If parts were left unseen above, "Back to where you were" returns to them.
 - The end zooms out to the whole answer and offers two or three follow-up questions.
@@ -31,7 +31,7 @@ Drawing on the board yourself, voice, free-form pictures, and the daily-learning
 Plain text, so it streams and is stored as the message it already was:
 
 - `---` on its own line separates parts.
-- A `draw` code block holds a drawing: a kind, a name, then one item per line. Using the same kind and name in a later part adds to that drawing. The five kinds are described in `OUTPUT_RULES` in `server/cli-prompt.js`.
+- A `draw` code block holds a drawing: a kind, a name, then one item per line. Using the same kind and name in a later part adds to that drawing. The seven kinds are described in `OUTPUT_RULES` in `server/cli-prompt.js`.
 - A `next` code block at the end holds the follow-up questions.
 - `[word]{red}` colours a word.
 - `render_ui` blocks still make interactive visuals. The server leaves a `[[surface:<id>]]` marker in the text, because a message stores its visuals apart from its words.
@@ -43,7 +43,7 @@ A line that makes no sense is skipped, and a drawing with nothing valid in it is
 | File | Does |
 |---|---|
 | `src/lib/board.js` | Reads an answer into parts, rows and suggestions; writes the note that tells the AI what you have seen |
-| `src/lib/drawing.js` | Places the five kinds of drawing |
+| `src/lib/drawing.js` | Places the seven kinds of drawing |
 | `src/lib/sketch.js` | Turns lines and boxes into wobbly marker strokes with `roughjs` |
 | `src/lib/lesson.js`, `src/hooks/use-lesson.js` | Where you are in an answer, Next and Back, keys, and the writing animation |
 | `src/components/whiteboard.jsx` | The board, its arrows and its camera |

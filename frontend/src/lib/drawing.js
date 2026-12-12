@@ -61,9 +61,12 @@ function splitOnce(text, separator) {
   return index === -1 ? [text.trim()] : [text.slice(0, index).trim(), text.slice(index + separator.length).trim()]
 }
 
-function layoutFlow(lines) {
+/** With `tree` set, boxes hang below their one parent on plain lines instead of arrows. */
+function layoutFlow(lines, { tree = false } = {}) {
   const nodes = new Map()
   const edges = new Map()
+  const parents = new Map()
+  const isUnder = (id, above) => id !== undefined && (id === above || isUnder(parents.get(id), above))
   const addNode = (name, at, label, color) => {
     const id = name.toLowerCase()
     const known = nodes.get(id)
@@ -83,7 +86,11 @@ function layoutFlow(lines) {
         const from = addNode(names[i - 1], line.at)
         const to = addNode(names[i], line.at)
         const key = `${from}->${to}`
-        if (from !== to && !edges.has(key)) edges.set(key, { key, from, to, at: line.at, label, color })
+        if (from === to || edges.has(key)) continue
+        // A second parent or a loop would turn the tree into a web, so the first line wins.
+        if (tree && (parents.has(to) || isUnder(from, to))) continue
+        parents.set(to, from)
+        edges.set(key, { key, from, to, at: line.at, label, color })
       }
   }
 
@@ -95,12 +102,13 @@ function layoutFlow(lines) {
       const block = label && textBlock(label, 110, SMALL)
       graph.setEdge(from, to, block ? { ...block, width: block.width + 10, height: block.height + 6, labelpos: 'c' } : {})
     }
-    dagre.layout(graph)
+    // Left and right mean something in a tree, so dagre must keep children in the order written.
+    dagre.layout(graph, { disableOptimalOrderHeuristic: tree })
     const { width, height } = graph.graph()
     return { graph, width, height, scale: Math.min(1, DRAWING_WIDTH / width, 460 / height) }
   }
-  const across = arrange('LR')
   const down = arrange('TB')
+  const across = tree ? down : arrange('LR')
   const { graph, width, height } = across.scale >= down.scale ? across : down
 
   const shapes = [...nodes.values()].flatMap((node) =>
@@ -108,8 +116,12 @@ function layoutFlow(lines) {
   )
   for (const { key, from, to, at, label, color } of edges.values()) {
     const edge = graph.edge(from, to)
-    const points = edge.points.map(({ x, y }) => [x, y])
-    shapes.push({ type: 'line', key, at, color, points, arrow: true, curved: true })
+    if (tree) {
+      const [parent, child] = [graph.node(from), graph.node(to)]
+      const through = label ? [[edge.x, edge.y]] : []
+      const points = [[parent.x, parent.y + parent.height / 2], ...through, [child.x, child.y - child.height / 2]]
+      shapes.push({ type: 'line', key, at, color, points })
+    } else shapes.push({ type: 'line', key, at, color, points: edge.points.map(({ x, y }) => [x, y]), arrow: true, curved: true })
     if (label)
       shapes.push({
         type: 'text', key: `${key}:text`, at, color, x: edge.x, y: edge.y, lines: edge.lines, anchor: 'middle', size: SMALL,
@@ -313,7 +325,78 @@ function layoutAxes(lines) {
   return { width: DRAWING_WIDTH, height: plot.bottom + 34, shapes }
 }
 
-const LAYOUTS = { flow: layoutFlow, cycle: layoutCycle, timeline: layoutTimeline, compare: layoutCompare, axes: layoutAxes }
+function layoutArray(lines) {
+  const rows = []
+  for (const { text: raw, at } of lines) {
+    const { text, color } = colored(raw)
+    const pointer = /^([^|]+?)\s*(?:-{1,2}>|→)\s*(\d+)$/.exec(text)
+    if (pointer) {
+      const index = Number(pointer[2])
+      // A pointer belongs to the row above it, and has to land on one of its cells.
+      if (index < (rows.at(-1)?.cells.length ?? 0)) rows.at(-1).pointers.push({ at, color, index, label: pointer[1] })
+      continue
+    }
+    // A name ends in a colon and a space, so that a cell can still hold "k:1".
+    const [, name = '', cells] = /^(?:([^|]*?):\s+)?(.*)$/.exec(raw.trim())
+    rows.push({ at, name, cells: cells.replace(/^\||\|$/g, '').split('|').map((cell) => colored(cell)), pointers: [] })
+  }
+  if (rows.length === 0) return null
+
+  const names = rows.map(({ name }) => textBlock(name, 110, SMALL))
+  const left = 8 + (rows.some(({ name }) => name) ? Math.max(...names.map(({ width }) => width)) + 12 : 0)
+  const count = Math.max(...rows.map(({ cells }) => cells.length))
+  const texts = rows.flatMap(({ cells }) => cells.map(({ text }) => text))
+  const widest = (parts) => Math.max(...parts.map((part) => widthOf(part, SIZE)))
+  // Long cells wrap to fit the column, but never inside a word.
+  const roomy = Math.min(widest(texts) + 22, (DRAWING_WIDTH - left - 8) / count)
+  const cellWidth = Math.max(44, roomy, widest(texts.flatMap((text) => text.split(/\s+/))) + 14)
+  const centre = (index) => left + (index + 0.5) * cellWidth
+
+  const shapes = []
+  for (let index = 0; index < count; index++) {
+    const at = Math.min(...rows.filter(({ cells }) => cells.length > index).map((row) => row.at))
+    shapes.push({ type: 'text', key: `index${index}`, at, x: centre(index), y: 14, lines: [String(index)], anchor: 'middle', size: SMALL })
+  }
+  let y = 28
+  rows.forEach(({ at, name, cells, pointers }, row) => {
+    const blocks = cells.map((cell) => ({ ...cell, ...textBlock(cell.text, cellWidth - 12) }))
+    const height = Math.max(names[row].height, ...blocks.map((block) => block.height + 20))
+    const middle = y + height / 2
+    if (name)
+      shapes.push({ type: 'text', key: `name${row}`, at, x: left - 12, y: middle, lines: names[row].lines, anchor: 'end', size: SMALL })
+    // Neighbours share an edge, so coloured cells go last to keep all four sides in their colour.
+    const order = blocks.map((block, index) => ({ block, index })).sort((a, b) => Boolean(a.block.color) - Boolean(b.block.color))
+    for (const { block, index } of order) {
+      shapes.push({ type: 'box', key: `cell${row}:${index}`, at, color: block.color, x: left + index * cellWidth, y, width: cellWidth, height })
+      if (block.text)
+        shapes.push({ type: 'text', key: `cell${row}:${index}:text`, at, x: centre(index), y: middle, lines: block.lines, anchor: 'middle', size: SIZE })
+    }
+    y += height
+    // Pointers at the same cell share one arrow and stack their names under it.
+    const stacks = new Map()
+    pointers.forEach(({ at: from, color, index, label }, nth) => {
+      const top = stacks.get(index)
+      const block = textBlock(label, Math.max(cellWidth - 4, 60), SMALL)
+      const start = top ?? y + 32
+      if (top === undefined)
+        shapes.push({ type: 'line', key: `pointer${row}:${nth}`, at: from, color, points: [[centre(index), y + 30], [centre(index), y + 6]], arrow: true })
+      shapes.push({ type: 'text', key: `pointer${row}:${nth}:text`, at: from, color, x: centre(index), y: start + block.height / 2, lines: block.lines, anchor: 'middle', size: SMALL })
+      stacks.set(index, start + block.height)
+    })
+    y = Math.max(y, ...stacks.values()) + 16
+  })
+  return { width: left + count * cellWidth + 8, height: y, shapes }
+}
+
+const LAYOUTS = {
+  flow: (lines) => layoutFlow(lines),
+  tree: (lines) => layoutFlow(lines, { tree: true }),
+  cycle: layoutCycle,
+  timeline: layoutTimeline,
+  compare: layoutCompare,
+  array: layoutArray,
+  axes: layoutAxes,
+}
 
 /**
  * @param {string} kind
