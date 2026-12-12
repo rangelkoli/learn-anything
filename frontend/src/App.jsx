@@ -236,7 +236,7 @@ function LearnAnythingWorkspace({ saved }) {
             data-slot="board-dock"
             className={cn(
               "pointer-events-none z-20 flex flex-col gap-2",
-              empty ? "m-auto w-full py-8" : "shrink-0",
+              empty ? "m-auto w-full py-8" : wide ? "absolute inset-x-0 bottom-0" : "shrink-0",
             )}
           >
             {empty && (

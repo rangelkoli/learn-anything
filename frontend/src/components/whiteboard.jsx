@@ -1,8 +1,9 @@
 import '@xyflow/react/dist/style.css'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
+import { Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from '@xyflow/react'
 import { BoardAnswer } from '@/components/board-answer'
 import { ExchangeView } from '@/components/exchange-view'
+import { useStableHandlers } from '@/hooks/use-stable-handlers'
 import { MARKER_FONT, isLesson } from '@/lib/board'
 import { viewOf } from '@/lib/lesson'
 import { sketchArrowhead, sketchOutline } from '@/lib/sketch'
@@ -14,12 +15,19 @@ const RANK_GAP = 110
 const SIBLING_GAP = 130
 const GUTTER = 44
 const MARGIN = 32
+// How far past the edge of the screen, in screens, an answer is drawn ahead of the learner getting there.
+const OVERSCAN = 0.5
 const BoardContext = createContext(null)
 
 const widthOf = (exchange) => (isLesson(exchange) ? LESSON_WIDTH : OLD_ANSWER_WIDTH)
 
+// The room an answer gets until it is drawn and measured, from the heights of real answers: a heading
+// and the closing suggestions, then so much for each part. A close guess keeps the board from moving
+// much when the answer is drawn.
+const estimatedHeight = (view) => (view.lesson ? 420 + 265 * view.shown : 700)
+
 const AnswerNode = memo(function AnswerNode({ id, data }) {
-  const { exchange, view, selected, selectedStep, freshStep, paused, running } = data
+  const { exchange, view, selected, selectedStep, freshStep, paused, running, drawn, height } = data
   const { onMeasure, select, ask, prepareFromCard, notePress } = useContext(BoardContext)
   const ref = useRef(null)
 
@@ -27,12 +35,13 @@ const AnswerNode = memo(function AnswerNode({ id, data }) {
   // so arrows can start from it.
   const report = useCallback(() => {
     const element = ref.current
-    if (!element) return
+    // Until it is drawn an answer is an empty box of its estimated height, with nothing to measure.
+    if (!element || !drawn) return
     const marks = {}
     for (const part of element.querySelectorAll('[data-part]'))
       marks[part.dataset.part.split(':').at(-1)] = Math.round(part.offsetTop + Math.min(part.offsetHeight / 2, 60))
     onMeasure(id, { height: element.offsetHeight, marks })
-  }, [id, onMeasure])
+  }, [id, onMeasure, drawn])
   useLayoutEffect(report)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(report)
@@ -44,13 +53,13 @@ const AnswerNode = memo(function AnswerNode({ id, data }) {
     <div
       ref={ref}
       data-answer={id}
-      style={{ width: widthOf(exchange) }}
+      style={{ width: widthOf(exchange), height: drawn ? undefined : height }}
       // pointer-events-auto: React Flow turns pointer events off on nodes that can't be dragged or selected.
       className="pointer-events-auto relative text-left"
       onPointerMoveCapture={() => prepareFromCard(id)}
     >
       <Handle type="target" position={Position.Top} isConnectable={false} className="!opacity-0" />
-      {view.lesson ? (
+      {!drawn ? null : view.lesson ? (
         <BoardAnswer
           exchange={exchange}
           view={view}
@@ -128,78 +137,115 @@ function Board({ chat, lesson }) {
       setMeasures((prev) => (JSON.stringify(prev.get(id)) === JSON.stringify(measure) ? prev : new Map(prev).set(id, measure))),
     [],
   )
-  // The functions from `chat` are new on every render; this keeps one set, so answers that didn't change don't render.
-  const latest = useRef(null)
-  latest.current = { select, send, prepareFromCard, notePress }
-  const boardContext = useMemo(
-    () => ({
-      onMeasure,
-      select: (...args) => latest.current.select(...args),
-      prepareFromCard: (...args) => latest.current.prepareFromCard(...args),
-      notePress: (...args) => latest.current.notePress(...args),
-      ask: (id, text) => {
-        latest.current.select(id)
-        latest.current.send(text)
-      },
-    }),
-    [onMeasure],
-  )
+  const stable = useStableHandlers({
+    select,
+    prepareFromCard,
+    notePress,
+    ask: (id, text) => {
+      select(id)
+      send(text)
+    },
+  })
+  const boardContext = useMemo(() => ({ onMeasure, ...stable }), [onMeasure, stable])
+
+  const views = new Map(state.exchanges.map((exchange) => [exchange.id, viewOf(state, exchange, isRunning)]))
+  const heightOf = (id) => measures.get(id)?.height ?? estimatedHeight(views.get(id))
 
   const treeKey = state.exchanges.map((exchange) => `${exchange.id}<${exchange.parentId}:${widthOf(exchange)}`).join()
   const heightKey = [...measures].map(([id, { height }]) => `${id}=${height}`).join()
   const positions = useMemo(() => {
-    const sizes = new Map(
-      state.exchanges.map((exchange) => [exchange.id, { width: widthOf(exchange), height: measures.get(exchange.id)?.height ?? 160 }]),
-    )
+    const sizes = new Map(state.exchanges.map((exchange) => [exchange.id, { width: widthOf(exchange), height: heightOf(exchange.id) }]))
     return layoutTree(state.exchanges, sizes, { rankGap: RANK_GAP, siblingGap: SIBLING_GAP })
     // Only the tree's shape and the answers' heights move answers; streamed text alone doesn't.
   }, [treeKey, heightKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const positionsRef = useRef(positions)
   positionsRef.current = positions
 
+  // An answer is drawn the first time it comes near the screen and stays drawn after that. Opening a
+  // long chat draws the few answers in view, not all of them, and an answer the learner has been to
+  // keeps what they did in it. The window's size stands in for the board's, which is never larger.
+  const { x, y, zoom } = useViewport()
+  const reach = { x: (window.innerWidth * OVERSCAN) / zoom, y: (window.innerHeight * OVERSCAN) / zoom }
+  const screen = {
+    left: -x / zoom - reach.x,
+    right: (window.innerWidth - x) / zoom + reach.x,
+    top: -y / zoom - reach.y,
+    bottom: (window.innerHeight - y) / zoom + reach.y,
+  }
+  const drawn = useRef(new Set()).current
+
+  // A node, an edge or a list of them stays the same object while what it was made from has not changed.
+  // React Flow and the memoized answers skip those, so a token or a step renders one answer, not all.
+  // ponytail: nothing is ever dropped; a chat's answers are never removed and each chat has its own board.
+  const kept = useRef(new Map()).current
+  function keep(key, inputs, make) {
+    const last = kept.get(key)
+    if (last && last.inputs.length === inputs.length && last.inputs.every((input, i) => Object.is(input, inputs[i]))) return last.value
+    const value = make()
+    kept.set(key, { inputs, value })
+    return value
+  }
+
   const runningId = isRunning ? state.exchanges.at(-1)?.id : null
-  const nodes = state.exchanges.map((exchange) => {
+  const nodeList = state.exchanges.map((exchange) => {
     const { id } = exchange
     const selected = id === state.selectedId
-    return {
+    const { x: left, y: top } = positions.get(id)
+    const width = widthOf(exchange)
+    const height = heightOf(id)
+    if (selected || (left < screen.right && left + width > screen.left && top < screen.bottom && top + height > screen.top)) drawn.add(id)
+    const view = views.get(id)
+    const selectedStep = selected ? state.selectedStep : null
+    const freshStep = fresh?.id === id ? fresh.step : null
+    const inputs = [
+      exchange, left, top, height, measures.has(id), drawn.has(id), selected, selectedStep, freshStep, isRunning, id === runningId,
+      view.lesson, view.running, view.total, view.shown, view.position, view.reached, view.finished,
+    ]
+    return keep(id, inputs, () => ({
       id,
       type: 'answer',
-      position: positions.get(id),
+      position: { x: left, y: top },
       // Fresh node objects drop React Flow's own measurements, which hides the node and its edges,
       // so hand back the size the answer reported.
-      measured: measures.has(id) ? { width: widthOf(exchange), height: measures.get(id).height } : undefined,
+      measured: measures.has(id) ? { width, height } : undefined,
       draggable: false,
       selectable: false,
       data: {
         exchange,
-        view: viewOf(state, exchange, isRunning),
+        view,
         selected,
-        selectedStep: selected ? state.selectedStep : null,
-        freshStep: fresh?.id === id ? fresh.step : null,
+        selectedStep,
+        freshStep,
         // CopilotKit drops button presses silently while an answer is being written.
         paused: isRunning,
         running: id === runningId,
+        drawn: drawn.has(id),
+        height,
       },
-    }
+    }))
   })
-  const edges = state.exchanges
+  const nodes = keep('nodes', nodeList, () => nodeList)
+  const edgeList = state.exchanges
     .filter(({ parentId }) => parentId !== null && positions.has(parentId))
     .map(({ id, parentId, parentStep }) => {
       const parent = positions.get(parentId)
-      const measure = measures.get(parentId)
-      const bottom = (measure?.height ?? 160) - 24
-      return {
+      const to = positions.get(id)
+      const fromY = parent.y + (measures.get(parentId)?.marks[parentStep] ?? heightOf(parentId) - 24)
+      return keep(`${parentId}-${id}`, [parent.x, fromY, to.x, to.y], () => ({
         id: `${parentId}-${id}`,
         source: parentId,
         target: id,
         type: 'followUp',
-        data: { from: { x: parent.x, y: parent.y + (measure?.marks[parentStep] ?? bottom) }, to: positions.get(id) },
-      }
+        data: { from: { x: parent.x, y: fromY }, to },
+      }))
     })
+  const edges = keep('edges', edgeList, () => edgeList)
 
   // Brings the part in focus, with its drawing, into the space above the question box. A finished
   // answer is shown whole.
-  function show(duration) {
+  const landsAt = useRef(0)
+  function show(wanted) {
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : wanted
     const container = containerRef.current
     const { selectedId } = state
     const answer = container?.querySelector(`[data-answer="${selectedId}"]`)
@@ -212,7 +258,9 @@ function Board({ chat, lesson }) {
       return { left: (rect.left - origin.left) / zoom, top: (rect.top - origin.top) / zoom, width: rect.width / zoom, height: rect.height / zoom }
     }
     const { clientWidth } = container
-    const space = container.clientHeight - MARGIN
+    // The board runs behind the dock, so the dock's height is not space to show things in.
+    const dock = container.parentElement.querySelector('[data-slot="board-dock"]')
+    const space = container.clientHeight - (dock?.offsetHeight ?? 0) - MARGIN
     const fits = Math.min(1, (clientWidth - 2 * (GUTTER + 12)) / answer.offsetWidth)
 
     const { view } = lesson
@@ -232,9 +280,10 @@ function Board({ chat, lesson }) {
     }
     // Something taller than the space starts at the top; anything else sits in the middle of it.
     const top = Math.max(MARGIN, MARGIN / 2 + (space - target.height * scale) / 2)
+    landsAt.current = performance.now() + duration
     flow.setViewport(
       { x: clientWidth / 2 - (position.x + answer.offsetWidth / 2) * scale, y: top - (position.y + target.top) * scale, zoom: scale },
-      { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration },
+      { duration },
     )
   }
   const showRef = useRef(show)
@@ -253,6 +302,9 @@ function Board({ chat, lesson }) {
     if (!a || !b || (a.x === b.x && a.y === b.y)) return
     const { x, y, zoom } = flow.getViewport()
     flow.setViewport({ x: x - (b.x - a.x) * zoom, y: y - (b.y - a.y) * zoom, zoom })
+    // That stops a camera on its way somewhere, and answers drawn along the way do move the layout: send it on.
+    if (landsAt.current > performance.now())
+      requestAnimationFrame(() => landsAt.current && showRef.current(Math.max(0, landsAt.current - performance.now())))
   }, [positions, state.selectedId, flow])
 
   // The first look jumps into place, and again once the handwriting font has settled the heights.
@@ -280,6 +332,10 @@ function Board({ chat, lesson }) {
           minZoom={0.15}
           fitViewOptions={{ padding: 0.15 }}
           maxZoom={1.5}
+          // Only the learner's own moves carry an event. They take over from a camera still on its way.
+          onMoveStart={(event) => {
+            if (event) landsAt.current = 0
+          }}
           panOnScroll
           zoomOnScroll={false}
           zoomOnPinch
