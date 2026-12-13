@@ -11,6 +11,6 @@
     "prettier": "^3.10.2"
   },
   "scripts": {
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs job.test.mjs"
   }
 }

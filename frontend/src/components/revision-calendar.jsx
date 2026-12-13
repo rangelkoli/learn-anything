@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  CirclePlay,
   RotateCcw,
   Trash2,
 } from 'lucide-react'
@@ -36,6 +37,7 @@ import {
   spreadSchedules,
 } from '@/lib/revision'
 import { cn } from '@/lib/utils'
+import { topicVideo } from '@/lib/video'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -63,6 +65,7 @@ function TopicRevisionCard({
   onPractice,
   onRescheduleOpenChange,
   onOpenChat,
+  onWatch,
   onReschedule,
   onClearSchedule,
 }) {
@@ -124,6 +127,12 @@ function TopicRevisionCard({
           <BookOpen aria-hidden="true" />
           Open topic
         </Button>
+        {onWatch && (
+          <Button type="button" size="sm" variant="outline" aria-label={`Watch the video on ${title}`} onClick={onWatch}>
+            <CirclePlay aria-hidden="true" />
+            Watch
+          </Button>
+        )}
         {overdueDays > 0 && (
           <Button type="button" size="sm" variant="ghost" onClick={() => onReschedule(today)}>
             <RotateCcw aria-hidden="true" />
@@ -198,7 +207,7 @@ function TopicRevisionCard({
  * The revision page: today's queue first, the month calendar behind a tab, and the question session
  * that takes over once started. `request` is how the rest of the app opens it: `{ date, start }`.
  */
-export const RevisionCalendar = memo(function RevisionCalendar({ workspace, today, request, onOpenChat, onStartNewChat, dispatch }) {
+export const RevisionCalendar = memo(function RevisionCalendar({ workspace, today, request, videos, onOpenChat, onStartNewChat, onWatch, dispatch }) {
   const startDate = request?.date || today
   const everything = useMemo(() => buildCalendarIndex(workspace, today), [workspace, today])
   const dueIds = () => [...everything.overdue, ...everything.dueToday].map((item) => item.chat.id)
@@ -305,6 +314,10 @@ export const RevisionCalendar = memo(function RevisionCalendar({ workspace, toda
   }
 
   const practise = (item) => setSessionIds([item.chat.id])
+  const watch = (item) => {
+    const video = item.revision.nextDate <= today && topicVideo(videos, item.chat)
+    return video ? () => onWatch(video.exchangeId) : undefined
+  }
 
   return (
     <div data-slot="revision-calendar" className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -349,6 +362,8 @@ export const RevisionCalendar = memo(function RevisionCalendar({ workspace, toda
         <RevisionToday
           index={everything}
           today={today}
+          videos={videos}
+          onWatch={onWatch}
           onStart={setSessionIds}
           onShowDate={(date) => {
             setTab('calendar')
@@ -643,6 +658,7 @@ export const RevisionCalendar = memo(function RevisionCalendar({ workspace, toda
                     onPractice={() => practise(item)}
                     onRescheduleOpenChange={(open) => setRescheduleChatId(open ? item.chat.id : null)}
                     onOpenChat={onOpenChat}
+                    onWatch={watch(item)}
                     onReschedule={(date) => handleReschedule(item, date)}
                     onClearSchedule={() => handleClearSchedule(item)}
                   />
@@ -665,6 +681,7 @@ export const RevisionCalendar = memo(function RevisionCalendar({ workspace, toda
                     onPractice={() => practise(item)}
                     onRescheduleOpenChange={(open) => setRescheduleChatId(open ? item.chat.id : null)}
                     onOpenChat={onOpenChat}
+                    onWatch={watch(item)}
                     onReschedule={(date) => handleReschedule(item, date)}
                     onClearSchedule={() => handleClearSchedule(item)}
                   />

@@ -1,5 +1,5 @@
 import "@copilotkit/react-core/v2/styles.css"
-import { Suspense, lazy, use, useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { Suspense, lazy, use, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { CalendarCheck, History, ArrowRight, SquarePen, MessageCircle } from "lucide-react"
 import { CopilotKitProvider } from "@copilotkit/react-core/v2"
 import { cn } from "cn"
@@ -11,10 +11,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { LessonBar } from "@/components/lesson-bar"
+import { WatchButton } from "@/components/watch-button"
 import { useBranchingChat } from "@/hooks/use-branching-chat"
 import { useLocalPreference } from "@/hooks/use-local-preference"
 import { useStableHandlers } from "@/hooks/use-stable-handlers"
 import { useLesson } from "@/hooks/use-lesson"
+import { useVideos } from "@/hooks/use-videos"
 import { a2uiTheme } from "@/lib/a2ui-theme"
 import { learnAnythingUI } from "@/lib/genui"
 import { DEFAULT_CHAT_SELECTION } from "@/lib/chat-agents"
@@ -23,6 +25,7 @@ import { MARKER_FONT, plainText, readAnswer } from "@/lib/board"
 import { askedStep } from "@/lib/lesson"
 import { textOf, topicTitle } from "@/lib/outline"
 import { buildCalendarIndex, createRevisionSchedule, localDateKey } from "@/lib/revision"
+import { automaticVideo, videoParts, videoRequest } from "@/lib/video"
 import { activeChat, chatLabels, hydrateWorkspace, workspaceReducer } from "@/lib/workspace-state"
 import { createSaver, loadWorkspace, sendChange } from "@/lib/workspace-sync"
 
@@ -38,6 +41,8 @@ document.fonts.load(MARKER_FONT)
 // React Flow, dagre and the drawing code load only once there is something to show on the board.
 const Whiteboard = lazy(() => import("@/components/whiteboard"))
 const BranchColumn = lazy(() => import("@/components/branch-column").then((module) => ({ default: module.BranchColumn })))
+// The player and the code that draws its scenes load with the first video that is opened.
+const VideoOverlay = lazy(() => import("@/components/video-overlay"))
 
 const BOARD_QUERY = "(min-width: 768px) and (pointer: fine)"
 
@@ -92,6 +97,8 @@ function LearnAnythingWorkspace({ saved }) {
   // How the revision page was last asked for: a date opens the calendar on it, `start` goes straight to the questions.
   const [revise, setRevise] = useState(null)
   const lesson = useLesson(chat, { enabled: view === "chat" })
+  const { videos, request, cancel } = useVideos()
+  const [watching, setWatching] = useState(null) // the id of the answer whose video is open
   // The hook owns the active chat's live tree; `stored` owns the rest. The workspace is the two put together.
   const [stored, setStored] = useState(() => hydrateWorkspace(saved))
   const [save] = useState(() => createSaver(saved, sendChange))
@@ -127,6 +134,21 @@ function LearnAnythingWorkspace({ saved }) {
   useEffect(() => {
     if (!isRunning) save(workspace)
   }, [save, workspace, isRunning])
+
+  // The server makes a video only of an answer it holds, so this waits for the save above.
+  async function requestVideo(id, options) {
+    const body = { ...videoRequest(workspace.chats.flatMap((entry) => entry.exchanges), id), ...options }
+    await save()
+    return request(id, body)
+  }
+
+  const automatic = automaticVideo(state)?.id
+  const requested = useRef(null)
+  useEffect(() => {
+    if (!automatic || requested.current === automatic) return
+    requested.current = automatic
+    requestVideo(automatic, { auto: true })
+  }, [automatic]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function dispatchWorkspace(action) {
     const next = workspaceReducer(workspace, action)
@@ -215,6 +237,8 @@ function LearnAnythingWorkspace({ saved }) {
               workspace={workspace}
               today={today}
               request={revise}
+              videos={videos}
+              onWatch={setWatching}
               onOpenChat={stable.openChatView}
               onStartNewChat={stable.startOver}
               dispatch={stable.dispatchWorkspace}
@@ -256,7 +280,24 @@ function LearnAnythingWorkspace({ saved }) {
                 </Alert>
               </div>
             )}
-            {!empty && <LessonBar lesson={lesson} />}
+            {!empty && (
+              <LessonBar
+                lesson={lesson}
+                watch={
+                  selected &&
+                  !lesson.view.running &&
+                  videoParts(selected).length > 0 && (
+                    <WatchButton
+                      key={selected.id}
+                      video={videos.get(selected.id)}
+                      onRequest={() => requestVideo(selected.id)}
+                      onCancel={() => cancel(selected.id)}
+                      onWatch={() => setWatching(selected.id)}
+                    />
+                  )
+                }
+              />
+            )}
             <Composer
               onSubmitMessage={submit}
               onStop={stop}
@@ -298,6 +339,18 @@ function LearnAnythingWorkspace({ saved }) {
         </div>
         )}
       </SidebarInset>
+      {watching && (
+        <Suspense fallback={null}>
+          <VideoOverlay
+            exchange={workspace.chats.flatMap((entry) => entry.exchanges).find(({ id }) => id === watching)}
+            video={videos.get(watching)}
+            // Revision shows videos and never starts one.
+            onRequest={view === "chat" ? () => requestVideo(watching) : undefined}
+            onCancel={() => cancel(watching)}
+            onClose={() => setWatching(null)}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

@@ -7,20 +7,45 @@ import wawoff from 'wawoff2'
 import { createCanvas, GlobalFonts, Path2D } from '@napi-rs/canvas'
 import { draw } from './board.js'
 import { plan, validate } from './plan.mjs'
-import { speak, usage, voiceModel, scriptModel } from './gemini.mjs'
+import { speak, usage, voiceModel, scriptModel, VideoError } from './gemini.mjs'
 const run = promisify(execFile),
   start = performance.now(),
   times = {},
-  mark = (k) =>
-    console.log(
-      k,
-      (times[k] = +(0.001 * (performance.now() - start)).toFixed(3)),
-    )
+  mark = (k) => {
+    times[k] = +(0.001 * (performance.now() - start)).toFixed(3)
+    if (!job) console.log(k, times[k])
+  }
 const [name, argument, ...options] = process.argv.slice(2)
-if (!name || !argument || !/^[-a-zA-Z0-9_]+$/.test(name))
+// The server runs `--job <dir>`: it reads JSON lines from stdout and, on failure, the last line of stderr.
+const job = name === '--job'
+if (job) followServer()
+if (!argument || (!job && !/^[-a-zA-Z0-9_]+$/.test(name)))
   throw Error(
-    'Usage: node run.mjs run-name "Topic" [--lesson file] [--preview] or run-name --resume',
+    'Usage: node run.mjs run-name "Topic" [--lesson file] [--preview] or run-name --resume or --job dir',
   )
+const report = (event) => job && console.log(JSON.stringify(event))
+function followServer() {
+  // Exit code 2 means the last line was written for the learner. A crash of Node's own leaves another code.
+  process.on('uncaughtException', (error) => {
+    console.error(error)
+    console.error(
+      error instanceof VideoError
+        ? error.message
+        : "The video couldn't be made. Try again.",
+    )
+    process.exit(2)
+  })
+  // The server holds stdin open. When it dies this must stop too, with any ffmpeg it started, because a
+  // retry will use the same folder. The server makes this process a group leader; by hand it may not be one.
+  process.stdin.resume().on('end', () => {
+    try {
+      process.kill(-process.pid, 'SIGKILL')
+    } catch {
+      process.exit(1)
+    }
+  })
+  process.stdin.unref?.()
+}
 const resume = argument === '--resume'
 const preview = options.includes('--preview')
 const storyboard = options.includes('--storyboard')
@@ -34,10 +59,17 @@ const lesson = options.includes('--lesson')
   ? fs.readFileSync(options[options.indexOf('--lesson') + 1], 'utf8')
   : ''
 process.chdir(import.meta.dirname)
-const dir = path.resolve('runs.local', name)
-fs.mkdirSync('runs.local', { recursive: true })
-if (!resume) fs.mkdirSync(dir)
-const write = (name, data) => fs.writeFileSync(dir + '/' + name, data)
+const dir = job ? argument : path.resolve('runs.local', name)
+if (!job) {
+  fs.mkdirSync('runs.local', { recursive: true })
+  if (!resume) fs.mkdirSync(dir)
+}
+const read = (name) => JSON.parse(fs.readFileSync(dir + '/' + name))
+// Renamed into place, so a reader or a later resume never meets half a file.
+const write = (name, data) => {
+  fs.writeFileSync(dir + '/' + name + '.new', data)
+  fs.renameSync(dir + '/' + name + '.new', dir + '/' + name)
+}
 const env = { ...process.env }
 delete env.GEMINI_API_KEY
 if (storyboard && !resume) {
@@ -47,11 +79,21 @@ if (storyboard && !resume) {
     JSON.stringify({ topic: argument, usage: [], source: 'storyboard' }),
   )
 }
-const rows =
-  resume || storyboard
-    ? validate(JSON.parse(fs.readFileSync(dir + '/plan.json')))
-    : await plan(dir, argument, lesson)
-const scriptInfo = JSON.parse(fs.readFileSync(dir + '/script.json'))
+async function planJob() {
+  const { topic, question, parts, previous, resume } = read('request.json')
+  // script.json is written last, so with it there the plan is whole.
+  if (resume && fs.existsSync(dir + '/script.json'))
+    return validate(read('plan.json'))
+  report({ status: 'script' })
+  return plan(dir, { topic, question, previous, lesson: parts.join('\n\n') })
+}
+const rows = job
+  ? await planJob()
+  : resume || storyboard
+    ? validate(read('plan.json'))
+    : await plan(dir, { topic: argument, lesson })
+report({ status: 'voice' })
+const scriptInfo = read('script.json')
 const topic = scriptInfo.topic
 const shapes = rows.map((s) =>
   s.labels.map((_, j) => {
@@ -63,7 +105,10 @@ mark('plan')
 const font = fs.readFileSync(
   'node_modules/@fontsource-variable/shantell-sans/files/shantell-sans-latin-wght-normal.woff2',
 )
-GlobalFonts.register(Buffer.from(await wawoff.decompress(font)), 'Board')
+GlobalFonts.register(
+  Buffer.from(await wawoff.decompress(font)),
+  'Shantell Sans Variable',
+)
 const scene = (i) => ({
   ...rows[i],
   topic,
@@ -71,43 +116,53 @@ const scene = (i) => ({
   i,
   shapes: shapes[i],
 })
-const sheet = createCanvas(960, 270 * rows.length),
-  ctx = sheet.getContext('2d')
-ctx.scale(0.375, 0.375)
-rows.forEach((_, i) =>
-  [0, 1].forEach((b) => {
-    ctx.save()
-    ctx.translate(1280 * b, 720 * i)
-    draw(ctx, { ...scene(i), cut: 30 }, 20 + 30 * b, Path2D)
-    ctx.restore()
-  }),
-)
-write('sheet.jpg', sheet.toBuffer('image/jpeg', 90))
-if (preview) {
-  console.log(dir + '/sheet.jpg')
-  process.exit(0)
+if (!job) {
+  const sheet = createCanvas(960, 270 * rows.length),
+    ctx = sheet.getContext('2d')
+  ctx.scale(0.375, 0.375)
+  rows.forEach((_, i) =>
+    [0, 1].forEach((b) => {
+      ctx.save()
+      ctx.translate(1280 * b, 720 * i)
+      draw(ctx, { ...scene(i), cut: 30 }, 20 + 30 * b, Path2D)
+      ctx.restore()
+    }),
+  )
+  write('sheet.jpg', sheet.toBuffer('image/jpeg', 90))
+  if (preview) {
+    console.log(dir + '/sheet.jpg')
+    process.exit(0)
+  }
+  write(
+    'player.html',
+    fs
+      .readFileSync('player.html', 'utf8')
+      .replace('/*DRAW*/', () =>
+        fs
+          .readFileSync('board.js', 'utf8')
+          .replace('export function', 'function'),
+      ),
+  )
+  write('board.woff2', font)
 }
-write(
-  'player.html',
-  fs
-    .readFileSync('player.html', 'utf8')
-    .replace('/*DRAW*/', () =>
-      fs
-        .readFileSync('board.js', 'utf8')
-        .replace('export function', 'function'),
-    ),
-)
-write('board.woff2', font)
 const clips = [],
   pcm = [],
   jobs = [],
   ff = (args) =>
     run('ffmpeg', ['-y', '-v', 'error', ...args], { cwd: dir, env })
+let playable = false
+/** Makes the scenes from the first one on that have sound known to whoever is watching. */
 function publish() {
   let n = 0
   while (clips[n]) n++
-  write('new.js', 'window.state=' + JSON.stringify(clips.slice(0, n)))
-  fs.renameSync(dir + '/new.js', dir + '/state.js')
+  const scenes = JSON.stringify(clips.slice(0, n))
+  write('scenes.json', scenes)
+  // The offline player runs from a file, where a page cannot fetch JSON.
+  if (!job) write('state.js', 'window.state=' + scenes)
+  if (n && !playable) {
+    playable = true
+    report({ status: 'playable' })
+  }
 }
 publish()
 function split(buf, lines, margin = 2) {
@@ -196,9 +251,7 @@ async function worker() {
     const name = 'voice-' + i
     let data
     const saved =
-      resume &&
-      fs.existsSync(dir + '/' + name + '.json') &&
-      JSON.parse(fs.readFileSync(dir + '/' + name + '.json'))
+      fs.existsSync(dir + '/' + name + '.json') && read(name + '.json')
     if (
       saved &&
       saved.model === voiceModel &&
@@ -240,7 +293,10 @@ const lengths = [],
 for (const s of clips)
   for (const [j, n] of [s.cut, s.frames - s.cut].entries()) {
     lengths.push(n)
-    cues.push(stamp(total) + ' --> ' + stamp(total + n) + '\n' + s.lines[j])
+    // At the top of the picture: the notes are at the bottom.
+    cues.push(
+      stamp(total) + ' --> ' + stamp(total + n) + ' line:0\n' + s.lines[j],
+    )
     total += n
   }
 write('captions.vtt', 'WEBVTT\n\n' + cues.join('\n\n') + '\n')
@@ -272,9 +328,7 @@ await ff([
 mark('ready')
 const calls = [
   ...scriptInfo.usage,
-  ...groups.map(
-    ([i]) => JSON.parse(fs.readFileSync(dir + '/voice-' + i + '.json')).usage,
-  ),
+  ...groups.map(([i]) => read('voice-' + i + '.json').usage),
 ]
 write(
   'report.json',
@@ -284,3 +338,4 @@ write(
     2,
   ),
 )
+report({ seconds: Math.round(total / 3) / 10 })
