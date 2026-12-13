@@ -63,7 +63,7 @@ test('a model and fast mode become CLI flags', () => {
 })
 
 test('childEnv strips API keys', () => {
-  assert.deepEqual(childEnv({ ANTHROPIC_API_KEY: 'x', OPENAI_API_KEY: 'y', ANTHROPIC_AUTH_TOKEN: 'z', HOME: '/h' }), { HOME: '/h' })
+  assert.deepEqual(childEnv({ ANTHROPIC_API_KEY: 'x', OPENAI_API_KEY: 'y', ANTHROPIC_AUTH_TOKEN: 'z', GEMINI_API_KEY: 'g', HOME: '/h' }), { HOME: '/h' })
 })
 
 test('resolveBin order: env, PATH, ~/.local/bin, null', () => {

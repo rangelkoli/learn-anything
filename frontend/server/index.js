@@ -1,12 +1,15 @@
 import fs from "node:fs/promises"
 import http from "node:http"
 import path from "node:path"
+import { pipeline } from "node:stream/promises"
 import url from "node:url"
 import { createCopilotNodeHandler } from "@copilotkit/runtime/v2/node"
 import { resolveBin } from "./cli-runners.js"
 import { createRuntimeHandler } from "./copilotkit.js"
 import { isAllowedApiRequest } from "./request-guard.js"
 import { createRevisionApi } from "./revision-api.js"
+import { createVideoApi } from "./video-api.js"
+import { createVideoJobs } from "./video-jobs.js"
 import { createWorkspaceApi } from "./workspace-api.js"
 import { openWorkspaceStore } from "./workspace-store.js"
 
@@ -14,6 +17,9 @@ const ROOT_DIR = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), 
 const DIST_DIR = path.join(ROOT_DIR, "dist")
 // `||`, not `??`: an empty path would open a temporary database that is gone on restart.
 const DB_PATH = process.env.LEARN_ANYTHING_DB || path.join(ROOT_DIR, "data", "learn-anything.db")
+// Folders in here that the database doesn't know are deleted, so a database of the owner's own choosing
+// gets a folder nothing else can be using.
+const VIDEO_DIR = process.env.LEARN_ANYTHING_DB ? path.resolve(`${DB_PATH}.videos`) : path.join(ROOT_DIR, "data", "videos")
 const MAX_BODY_BYTES = 10 * 1024 * 1024
 const SERVE_STATIC = process.argv.includes("--serve-static")
 const HOST = process.env.HOST ?? "127.0.0.1"
@@ -39,7 +45,10 @@ const handler = createRuntimeHandler()
 const nodeHandler = createCopilotNodeHandler(handler)
 
 await fs.mkdir(path.dirname(DB_PATH), { recursive: true })
-const workspaceApi = createWorkspaceApi(openWorkspaceStore(DB_PATH))
+const store = openWorkspaceStore(DB_PATH)
+const workspaceApi = createWorkspaceApi(store)
+const videoJobs = createVideoJobs({ store, dir: VIDEO_DIR })
+const videoApi = createVideoApi({ store, jobs: videoJobs, dir: VIDEO_DIR, auto: process.env.VIDEO_AUTO !== "0" })
 const revisionApi = createRevisionApi()
 
 for (const name of ["claude", "codex"]) {
@@ -123,8 +132,14 @@ async function handleJson(req, res, pathname, api) {
   } catch {
     return sendJson(res, 400, { error: "Invalid JSON" })
   }
-  const result = await api({ method: req.method, pathname, body })
+  const result = await api({ method: req.method, pathname, body, range: req.headers.range })
   if (!result) return sendJson(res, 404, { error: "Not found" })
+  if (result.headers) {
+    res.writeHead(result.status, result.headers)
+    if (!result.stream) return res.end()
+    // A player that seeks or closes drops the connection halfway. That is no error.
+    return pipeline(result.stream, res).catch(() => {})
+  }
   if (result.json !== undefined) return sendJsonText(res, result.status, result.json)
   if (result.body === undefined) return res.writeHead(result.status).end()
   sendJson(res, result.status, result.body)
@@ -142,6 +157,12 @@ async function handleRequest(req, res) {
   }
   if (pathname === "/api/workspace" || pathname.startsWith("/api/workspace/")) {
     await handleJson(req, res, pathname, workspaceApi)
+    // A chat or project takes its videos with it.
+    if (req.method === "DELETE") videoJobs.sweep()
+    return
+  }
+  if (pathname === "/api/videos" || pathname.startsWith("/api/videos/")) {
+    await handleJson(req, res, pathname, videoApi)
     return
   }
   if (pathname.startsWith("/api/revision/")) {

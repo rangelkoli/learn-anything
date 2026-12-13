@@ -3,6 +3,12 @@ import { DatabaseSync } from "node:sqlite"
 const SQLITE_CONSTRAINT_FOREIGNKEY = 787
 
 export class UnknownProjectError extends Error {}
+export class UnknownExchangeError extends Error {}
+
+/**
+ * @typedef {"queued" | "script" | "voice" | "playable" | "ready" | "failed"} VideoStatus
+ * @typedef {{ exchangeId: string, status: VideoStatus, error: string | null, seconds: number | null, createdAt: number }} Video
+ */
 
 // Every write is an upsert that keeps its row, so rowid stays insertion order. That is the list order,
 // except for chats the learner has put in order: those carry a position and come first.
@@ -30,6 +36,13 @@ const SCHEMA = `
     step INTEGER
   );
   CREATE INDEX IF NOT EXISTS exchanges_chat_id ON exchanges(chat_id);
+  CREATE TABLE IF NOT EXISTS videos (
+    exchange_id TEXT PRIMARY KEY REFERENCES exchanges(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    error TEXT,
+    seconds REAL,
+    created_at INTEGER NOT NULL
+  );
 `
 
 // ponytail: covers databases made before a column existed, and only that. Additive columns only; switch
@@ -74,6 +87,16 @@ export function openWorkspaceStore(filename) {
   const removeProject = db.prepare("DELETE FROM projects WHERE id = ?")
   const removeChat = db.prepare("DELETE FROM chats WHERE id = ?")
   const setPosition = db.prepare("UPDATE chats SET position = ? WHERE id = ?")
+  const VIDEO = "SELECT exchange_id AS exchangeId, status, error, seconds, created_at AS createdAt FROM videos"
+  const selectVideos = db.prepare(`${VIDEO} ORDER BY created_at`)
+  const selectVideo = db.prepare(`${VIDEO} WHERE exchange_id = ?`)
+  const upsertVideo = db.prepare(
+    `INSERT INTO videos (exchange_id, status, created_at) VALUES (?, 'queued', ?)
+     ON CONFLICT(exchange_id) DO UPDATE SET status = 'queued', error = NULL, seconds = NULL, created_at = excluded.created_at`,
+  )
+  const updateVideo = db.prepare("UPDATE videos SET status = ?, error = ?, seconds = ? WHERE exchange_id = ?")
+  const failVideos = db.prepare("UPDATE videos SET status = 'failed', error = ? WHERE status NOT IN ('ready', 'failed')")
+  const removeVideo = db.prepare("DELETE FROM videos WHERE exchange_id = ?")
 
   return {
     read() {
@@ -153,6 +176,35 @@ export function openWorkspaceStore(filename) {
         db.exec("ROLLBACK")
         throw error
       }
+    },
+    /** @returns {Video[]} */
+    listVideos() {
+      return selectVideos.all().map((row) => ({ ...row }))
+    },
+    /** @returns {Video | null} */
+    getVideo(exchangeId) {
+      const row = selectVideo.get(exchangeId)
+      return row ? { ...row } : null
+    },
+    /** Puts the exchange's video back to `queued`, adding it when there is none. */
+    queueVideo(exchangeId, createdAt = Date.now()) {
+      try {
+        upsertVideo.run(exchangeId, createdAt)
+      } catch (error) {
+        if (error.errcode === SQLITE_CONSTRAINT_FOREIGNKEY) throw new UnknownExchangeError(`Unknown exchange: ${exchangeId}`)
+        throw error
+      }
+    },
+    /** Never adds a row: a video deleted with its chat while it was being made stays deleted. */
+    setVideo(exchangeId, { status, error = null, seconds = null }) {
+      updateVideo.run(status, error, seconds, exchangeId)
+    },
+    /** Marks every video that was being made as failed. */
+    failUnfinishedVideos(error) {
+      failVideos.run(error)
+    },
+    deleteVideo(exchangeId) {
+      removeVideo.run(exchangeId)
     },
     close() {
       db.close()

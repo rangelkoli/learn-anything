@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
-import { UnknownProjectError, openWorkspaceStore } from "./workspace-store.js"
+import { UnknownExchangeError, UnknownProjectError, openWorkspaceStore } from "./workspace-store.js"
 
 const exchange = (id, parentId = null, answer = `answer ${id}`) => ({
   id,
@@ -288,4 +288,15 @@ test("a chat's revision schedule can be stored, updated, and cleared without dis
     store.read().chats.map((each) => each.id),
     ["c2", "c1"],
   )
+})
+
+test("a video belongs to its exchange: it needs one, and goes with it for good", () => {
+  const store = storeWithChat()
+  assert.throws(() => store.queueVideo("gone"), UnknownExchangeError)
+  store.queueVideo("a", 5)
+  store.setVideo("a", { status: "playable" })
+  assert.deepEqual(store.listVideos(), [{ exchangeId: "a", status: "playable", error: null, seconds: null, createdAt: 5 }])
+  store.deleteProject("p1")
+  store.setVideo("a", { status: "ready", seconds: 60 })
+  assert.deepEqual(store.listVideos(), [])
 })

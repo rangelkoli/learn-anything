@@ -11,6 +11,7 @@
     "prestart": "npm run build",
     "start": "node --env-file-if-exists=.env.local --env-file-if-exists=.env server/index.js --serve-static",
     "remind": "node server/remind.js",
+    "setup:video": "npm --prefix video ci",
     "test": "node --test \"src/**/*.test.js\" \"server/**/*.test.js\""
   },
   "devDependencies": {

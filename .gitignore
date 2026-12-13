@@ -30,8 +30,9 @@ __pycache__
 *.sln
 *.sw?
 
-# Local SQLite database
+# Local SQLite database, and the videos beside it
 backend/data/
+frontend/data/
 *.db
 
 # Browser automation snapshots
