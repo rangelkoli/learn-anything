@@ -2,44 +2,64 @@ import { execFileSync } from 'node:child_process'
 export const scriptModel = 'gemini-3.1-flash-lite'
 export const voiceModel = process.env.TTS_MODEL || 'gemini-3.8-flash-tts'
 export const usage = []
+/** Its message is a sentence the learner can read. The technical reason is its cause. */
+export class VideoError extends Error {}
+const explain = (status, reason) =>
+  status === 429
+    ? "Gemini's usage limit was reached. Try again later."
+    : [401, 403].includes(status) || /api key/i.test(reason)
+      ? "Gemini didn't accept the server's GEMINI_API_KEY."
+      : status === 0
+        ? "Gemini couldn't be reached. Check the internet connection and try again."
+        : status >= 500
+          ? 'Gemini is too busy right now. Try again in a few minutes.'
+          : "Gemini couldn't make this video. Try again."
 async function request(model, text, generationConfig) {
   const key = process.env.GEMINI_API_KEY
-  if (!key) throw Error('Missing GEMINI_API_KEY')
-  for (let n = 0; n < 3; n++) {
-    const res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(model) +
-        ':generateContent',
-      {
-        method: 'POST',
-        headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
-        signal: AbortSignal.timeout(90000),
-        body: JSON.stringify({
-          contents: [{ parts: [{ text }] }],
-          generationConfig,
-        }),
-      },
-    )
-    const data = await res.json()
-    if (res.ok) {
-      usage.push({ model, ...data.usageMetadata })
-      return data.candidates?.[0]?.content?.parts ?? []
+  if (!key) throw new VideoError('GEMINI_API_KEY is not set on the server.')
+  for (let n = 0; ; n++) {
+    let status = 0,
+      data = {},
+      reason
+    try {
+      const res = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' +
+          encodeURIComponent(model) +
+          ':generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'x-goog-api-key': key,
+            'content-type': 'application/json',
+          },
+          signal: AbortSignal.timeout(90000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig,
+          }),
+        },
+      )
+      data = await res.json()
+      status = res.status
+      if (res.ok) {
+        usage.push({ model, ...data.usageMetadata })
+        return data.candidates?.[0]?.content?.parts ?? []
+      }
+      reason = data.error?.status + ' ' + data.error?.message
+    } catch (error) {
+      reason = String(error.cause ?? error)
     }
     const delay =
       parseFloat(data.error?.details?.find((d) => d.retryDelay)?.retryDelay) ||
       5 * (n + 1)
-    if (![429, 500, 503].includes(res.status) || delay > 65 || n === 2)
-      throw Error(
-        model +
-          ' ' +
-          res.status +
-          ' ' +
-          data.error?.status +
-          ' retry delay ' +
-          delay +
-          's',
-      )
-    console.log('Retry in', delay + 1)
+    if ((![0, 429].includes(status) && status < 500) || delay > 65 || n === 2)
+      throw new VideoError(explain(status, reason), {
+        cause: Error(
+          model + ' ' + status + ' ' + reason + ' retry delay ' + delay + 's',
+        ),
+      })
+    // Not stdout: in job mode that carries the progress lines.
+    console.error('Retry in', delay + 1)
     await new Promise((r) => setTimeout(r, 1000 * (1 + delay)))
   }
 }
@@ -48,27 +68,38 @@ export async function script(prompt, schema) {
     responseMimeType: 'application/json',
     responseSchema: schema,
   })
-  return JSON.parse(
-    parts
-      .filter((p) => !p.thought)
-      .map((p) => p.text)
-      .join(''),
-  )
+  return parts
+    .filter((p) => !p.thought)
+    .map((p) => p.text)
+    .join('')
 }
 export async function speak(lines) {
   const text = lines
     .map((line, i) => (i > 0 && i % 2 === 0 ? '\n' : '') + line)
     .join('\n')
-  const parts = await request(voiceModel, text, {
-    responseModalities: ['AUDIO'],
-    speechConfig: {
-      voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
-    },
-  })
+  for (let n = 0; ; n++) {
+    const parts = await request(voiceModel, text, {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+      },
+    })
+    try {
+      return decode(parts)
+    } catch (cause) {
+      if (n === 1)
+        throw new VideoError("Gemini's voice didn't come through. Try again.", {
+          cause,
+        })
+      console.error('Retry voice', cause.message)
+    }
+  }
+}
+function decode(parts) {
   const audio = parts.find((p) => p.inlineData)?.inlineData
   if (
     audio?.mimeType !== 'audio/wav' &&
-    !audio?.mimeType.includes('rate=24000')
+    !audio?.mimeType?.includes('rate=24000')
   )
     throw Error('Unexpected audio ' + audio?.mimeType)
   const bytes = Buffer.from(audio.data, 'base64')

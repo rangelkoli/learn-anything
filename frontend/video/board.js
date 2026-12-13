@@ -42,7 +42,7 @@ export function draw(c, s, frame, Path = Path2D) {
   }
   function text(str, x, y, size, width, color = ink, wrap = false) {
     c.fillStyle = color
-    c.font = '600 ' + size + 'px Board'
+    c.font = '600 ' + size + 'px "Shantell Sans Variable"'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     let lines = [String(str)]

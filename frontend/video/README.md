@@ -1,6 +1,6 @@
 # Illustrated lessons
 
-This standalone prototype uses Gemini to turn a topic or lesson into seven scenes. One Canvas drawing function serves the live player and the Skia export. It accepts structured data only. Gemini never supplies executable code.
+This makes the app's explainer videos, and also runs by itself from the command line. It uses Gemini to turn a topic or lesson into seven scenes. One Canvas drawing function serves the live player and the Skia export. It accepts structured data only. Gemini never supplies executable code.
 
 ## Run
 
@@ -24,6 +24,17 @@ node run.mjs sample "Musical octaves" --storyboard examples/octaves.json --previ
 The output directory is runs.local/<name>. Preview writes plan.json and a contact sheet named sheet.jpg. Check facts, units, labels, order and visual focus before using a new plan. Edit plan.json and run with --resume --preview to inspect changes. Resume without --preview generates audio, reusing matching clips. It requires the existing plan and script metadata.
 
 The full run sends the topic and optional lesson to Gemini 3.1 Flash-Lite, then sends narration to Gemini 3.8 Flash TTS in four groups. Open player.html alongside state.js, board.woff2 and the WAV files. Playback becomes available when scene one is ready. video.mp4 is the finished 720p export, captions.vtt holds sentence subtitles and report.json records timing and usage. A resumed run includes cached usage and excludes earlier wall time. The numbered MP4 files are silent intermediates. If a run fails, check the command output before using any earlier export.
+
+## Jobs for the server
+
+`node run.mjs --job <absolute dir>` is how `server/video-jobs.js` runs it. The directory holds request.json with `topic`, `question`, `parts`, `resume` and, for a follow-up, `previous`. With `resume` it reuses the plan and the voice clips that are there.
+
+- Progress goes to stdout as one JSON object a line: `{"status":"script"}`, `{"status":"voice"}`, `{"status":"playable"}` once scene one has sound, and `{"seconds":83.2}` at the end.
+- scenes.json holds the scenes that can be played so far, from the first one on.
+- On failure the exit code is 2 and the last line of stderr is a sentence for the learner. The technical reason is above it.
+- It stops when its stdin ends, so it never outlives the server.
+
+One video takes one planning request, two when the first plan breaks a rule, and four voice requests. Gemini's free tier allows 10 voice requests a day, which is two videos.
 
 ## Scene contract
 
