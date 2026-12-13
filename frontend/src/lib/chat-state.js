@@ -4,10 +4,11 @@ import { NOTE_ID_PREFIX, boardNote, trimReply } from './board.js'
  * `step` is how many parts of the answer are on the board, one past the last once it is finished, and
  * null for answers from before the whiteboard. `parentStep` is the part of the parent it was asked about.
  * `selectedStep` is the part the learner went back to or clicked; null means the newest one.
+ * A run that ended by itself leaves the status `finished`. A chat that was stopped or just opened is `idle`.
  *
  * @typedef {{ id: string, role: string }} Message A CopilotKit (ag-ui) message.
  * @typedef {{ id: string, parentId: string | null, threadId: string, messages: Message[], parentStep: number | null, step: number | null }} Exchange
- * @typedef {{ type: 'idle' } | { type: 'submitted' } | { type: 'streaming' } | { type: 'error', message: string }} ChatStatus
+ * @typedef {{ type: 'idle' } | { type: 'finished' } | { type: 'submitted' } | { type: 'streaming' } | { type: 'error', message: string }} ChatStatus
  * @typedef {{ exchanges: Exchange[], selectedId: string | null, selectedStep: number | null, status: ChatStatus }} ChatState
  */
 
@@ -58,7 +59,7 @@ export function chatReducer(state, action) {
       }
     case 'finish':
       // A failed run can still report that it ended; the error stays until retry or the next send.
-      return status.type === 'error' ? state : { ...state, status: { type: 'idle' } }
+      return status.type === 'error' ? state : { ...state, status: { type: 'finished' } }
     case 'stop':
       return { ...state, exchanges: cutShort(exchanges), status: { type: 'idle' } }
     case 'fail':

@@ -302,3 +302,58 @@ test('a failed send is logged and the next save sends the whole difference again
   await save(workspace)
   assert.equal(sent.length, 4)
 })
+
+/** Whether `promise` has settled by now. */
+async function settled(promise) {
+  let done = false
+  promise.then(() => (done = true))
+  await new Promise((resolve) => setImmediate(resolve))
+  return done
+}
+
+test('a save requested during a flight settles only once its own workspace is saved', async () => {
+  const { sent, send, pass } = fakeSend()
+  const save = createSaver(empty, send)
+  const p1 = project('p1')
+  save({ projects: [p1], chats: [] })
+  const newest = save({ projects: [p1, project('p2')], chats: [] })
+  assert.equal(await settled(newest), false)
+  await pass()
+  assert.equal(await settled(newest), false)
+  await pass()
+  assert.equal(await settled(newest), true)
+  assert.equal(sent.length, 2)
+})
+
+test('a save requested during a flight that fails still settles', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const { send, fail } = fakeSend()
+  const save = createSaver(empty, send)
+  save({ projects: [project('p1')], chats: [] })
+  const newest = save({ projects: [project('p2')], chats: [] })
+  await fail()
+  assert.equal(await settled(newest), true)
+})
+
+test('a save right after one with nothing to send still goes out', async () => {
+  const { sent, send, pass } = fakeSend()
+  const save = createSaver(empty, send)
+  save(empty)
+  const done = save({ projects: [project('p1')], chats: [] })
+  assert.deepEqual(sent, ['PUT /api/workspace/projects/p1'])
+  await pass()
+  assert.equal(await settled(done), true)
+})
+
+test('saving without a workspace sends the newest one again only if it failed', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const { sent, send, pass, fail } = fakeSend()
+  const save = createSaver(empty, send)
+  save({ projects: [project('p1')], chats: [] })
+  await fail()
+  const again = save()
+  await pass()
+  await again
+  await save()
+  assert.deepEqual(sent, ['PUT /api/workspace/projects/p1', 'PUT /api/workspace/projects/p1'])
+})

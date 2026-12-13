@@ -1,6 +1,8 @@
+import { CirclePlay } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RATING_META, diffDays, formatShortDate, revisionActivity } from '@/lib/revision'
 import { cn } from '@/lib/utils'
+import { topicVideo } from '@/lib/video'
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -13,24 +15,26 @@ function Rows({ label, children }) {
   )
 }
 
-function Row({ title, detail, tone, onClick, label }) {
+/** `action` is a second button, beside the one the rest of the row is. */
+function Row({ title, detail, tone, onClick, label, action }) {
   return (
-    <li>
+    <li className="flex items-center gap-1">
       <button
         type="button"
         title={label}
         onClick={onClick}
-        className="flex w-full cursor-pointer items-baseline justify-between gap-4 px-1 py-3 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex min-w-0 flex-1 cursor-pointer items-baseline justify-between gap-4 px-1 py-3 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <span className="min-w-0 truncate text-sm font-medium text-foreground">{title}</span>
         <span className={cn('shrink-0 text-xs tabular-nums', tone ?? 'text-muted-foreground')}>{detail}</span>
       </button>
+      {action}
     </li>
   )
 }
 
 /** What to revise today and a way to start, then what is coming. The month view lives in the Calendar tab. */
-export function RevisionToday({ index, today, onStart, onShowDate, onOpenChat }) {
+export function RevisionToday({ index, today, videos, onStart, onShowDate, onOpenChat, onWatch }) {
   const due = [...index.overdue, ...index.dueToday]
   const revised = index.byDate.get(today)?.completed ?? []
   const next = index.upcoming[0]
@@ -73,6 +77,7 @@ export function RevisionToday({ index, today, onStart, onShowDate, onOpenChat })
         <Rows label="Up today">
           {due.map((item) => {
             const late = diffDays(item.revision.nextDate, today)
+            const video = topicVideo(videos, item.chat)
             return (
               <Row
                 key={item.chat.id}
@@ -81,6 +86,14 @@ export function RevisionToday({ index, today, onStart, onShowDate, onOpenChat })
                 detail={late > 0 ? `${count(late, 'day')} late` : item.projectName}
                 tone={late > 0 ? 'text-[var(--marker-red)]' : undefined}
                 onClick={() => onStart([item.chat.id])}
+                action={
+                  video && (
+                    <Button variant="ghost" aria-label={`Watch the video on ${item.title}`} onClick={() => onWatch(video.exchangeId)}>
+                      <CirclePlay aria-hidden="true" />
+                      Watch
+                    </Button>
+                  )
+                }
               />
             )
           })}

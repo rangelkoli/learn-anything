@@ -23,7 +23,7 @@ test('messages replace the newest exchange and mark it streaming once a reply ar
   const state = run(ask('a'), messages(user('ua', 'a'), reply('m1', 'Hi')))
   assert.equal(state.exchanges[0].messages.length, 2)
   assert.deepEqual(state.status, { type: 'streaming' })
-  assert.deepEqual(chatReducer(state, finish).status, { type: 'idle' })
+  assert.deepEqual(chatReducer(state, finish).status, { type: 'finished' })
 })
 
 test('send branches from the selected card', () => {

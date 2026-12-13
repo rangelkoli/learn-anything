@@ -55,16 +55,17 @@ export function workspaceChanges(prev, next) {
 
 /**
  * `saved` is the workspace the server is known to hold. One save runs at a time; calls made
- * meanwhile only move the target, so a burst of changes becomes one catch-up pass.
+ * meanwhile only move the target, so a burst of changes becomes one catch-up pass. Every call returns
+ * a promise that settles once the newest workspace is saved, or saving it failed. Without an argument
+ * it saves the newest workspace it was given, which does nothing unless the last try failed.
  * @param {Pick<Workspace, 'projects' | 'chats'>} saved
  * @param {(change: Change) => Promise<void>} send
  */
 export function createSaver(saved, send) {
   let target = saved
   let saving = false
-  return async function save(workspace) {
-    target = workspace
-    if (saving) return
+  let pass
+  async function run() {
     saving = true
     try {
       while (saved !== target) {
@@ -78,6 +79,12 @@ export function createSaver(saved, send) {
     } finally {
       saving = false
     }
+  }
+  return function save(workspace = target) {
+    target = workspace
+    // A pass with nothing to send is over before run() returns, so `saving` is its own flag, not `pass`.
+    if (!saving) pass = run()
+    return pass
   }
 }
 
