@@ -81,6 +81,8 @@ export function useBranchingChat() {
         const active = activeRef.current
         if (active && ours(input)) dispatch({ type: 'messages', messages: messagesSince(messages, active.before) })
       },
+      // The server reports a failed answer in the stream, and the run then ends as if nothing was wrong.
+      onRunErrorEvent: ({ event, input }) => ours(input) && settle(failure(event)),
       onRunFailed: ({ error, input }) => ours(input) && settle(failure(error)),
       onRunFinalized: ({ input }) => ours(input) && settle({ type: 'finish' }),
     })
