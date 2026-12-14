@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { GENERATIVE_UI_CONTEXT_DESCRIPTION } from '@copilotkit/shared'
-import { buildSystemPrompt, buildTranscript, summarizeRenderUI } from './cli-prompt.js'
+import { buildSystemPrompt, buildTranscript, outputRules, summarizeRenderUI } from './cli-prompt.js'
 
 const renderCall = (components) => ({
   id: 'c1',
@@ -28,6 +28,25 @@ test('buildSystemPrompt orders tutor, guide, rules and appends other context', (
   assert.ok(at('GUIDE VALUE') < at('Never update or delete a surface'))
   assert.ok(prompt.includes('## Extra\nEXTRA VALUE'))
   assert.ok(prompt.includes('render_ui'))
+})
+
+test('outputRules offers pictures or the app\'s diagrams, and shares the rest', () => {
+  const kinds = (rules) => [...rules.matchAll(/^- (\w+): /gm)].map(([, kind]) => kind)
+  const diagrams = outputRules({ pictures: false })
+  const pictures = outputRules({ pictures: true })
+  assert.deepEqual(kinds(diagrams), ['flow', 'tree', 'cycle', 'timeline', 'compare', 'array', 'axes'])
+  assert.deepEqual(kinds(pictures), ['compare', 'array', 'axes'])
+  assert.ok(diagrams.includes('```draw flow') && !diagrams.includes('picture'))
+  assert.ok(pictures.includes('```draw picture') && !pictures.includes('draw flow'))
+
+  const shared = (rules) => [rules.slice(0, rules.indexOf('### Drawings')), rules.slice(rules.indexOf('### Ending'))]
+  assert.deepEqual(shared(pictures), shared(diagrams))
+})
+
+test('buildSystemPrompt takes the rules for the model', () => {
+  for (const pictures of [true, false]) {
+    assert.ok(buildSystemPrompt({ tutorPrompt: 'T', pictures }).includes(outputRules({ pictures })))
+  }
 })
 
 test('buildTranscript with one message is its text', () => {
@@ -68,6 +87,18 @@ test('buildTranscript puts a visual where its marker stood', () => {
     { id: '3', role: 'user', content: 'More' },
   ])
   assert.ok(out.includes('Assistant: Try it.\n[rendered: Slider]\n---\nDone\n\nUser: More'))
+})
+
+test('buildTranscript says what a picture showed and leaves its SVG out', () => {
+  const call = renderCall([{ id: 'a', component: 'Slider' }])
+  const picture = '```draw picture heart\ndesc: A heart.\n<rect/>\n```'
+  const out = buildTranscript([
+    { id: '1', role: 'user', content: picture },
+    { id: '2', role: 'assistant', content: `Look.\n${picture}\n---\n[[surface:c1]]`, toolCalls: [call] },
+    { id: '3', role: 'user', content: 'More' },
+  ])
+  assert.ok(out.includes('Assistant: Look.\n[You drew a picture here: A heart.]\n---\n[rendered: Slider]\n\nUser: More'))
+  assert.ok(out.includes(`User: ${picture}`), 'what the learner wrote is left alone')
 })
 
 test('buildTranscript passes on board notes and no other system message', () => {

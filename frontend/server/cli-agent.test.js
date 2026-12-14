@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { createCliAgentFactory } from "./cli-agent.js"
+import { START_NOW } from "./cli-prompt.js"
 
 const TUTOR = "TUTOR_PROMPT_MARKER"
 
@@ -46,6 +47,24 @@ test("an unknown model falls back to the default Claude model at standard speed"
   assert.equal(calls.claude[0].fast, false)
 })
 
+test("a model that makes its own pictures is told how, and to start at once", async () => {
+  const { calls, factory } = setup()
+  for (const chatModel of ["claude-opus-5-5", "gpt-6.2-sol"]) await collect(factory(ctx({ chatModel })))
+  for (const [call] of [calls.claude, calls.codex]) {
+    assert.ok(call.system.includes("draw picture"))
+    assert.equal(call.prompt, `Hi\n\n${START_NOW}`)
+  }
+})
+
+test("any other model keeps the diagrams", async () => {
+  const { calls, factory } = setup()
+  for (const chatModel of ["claude-haiku-5-5", "gpt-6-luna"]) await collect(factory(ctx({ chatModel })))
+  for (const [call] of [calls.claude, calls.codex]) {
+    assert.ok(call.system.includes("draw flow") && !call.system.includes("draw picture"))
+    assert.equal(call.prompt, "Hi")
+  }
+})
+
 test("render_ui fence becomes a TOOL_CALL_START", async () => {
   const { factory } = setup({ claude: ['Hi\n```render_ui\n{"target":"chat","operations":[]}\n```\n'] })
   const events = await collect(factory(ctx({})))
@@ -57,7 +76,7 @@ test("runner receives system with tutor prompt and transcript prompt", async () 
   const { calls, factory } = setup()
   await collect(factory(ctx({})))
   assert.ok(calls.claude[0].system.includes(TUTOR))
-  assert.equal(calls.claude[0].prompt, "Hi")
+  assert.ok(calls.claude[0].prompt.startsWith("Hi"))
   assert.ok(calls.claude[0].signal)
 })
 

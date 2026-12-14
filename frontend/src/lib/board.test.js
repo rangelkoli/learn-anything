@@ -80,6 +80,17 @@ test('parts adding to one drawing share a row, with what was said in between', (
   assert.deepEqual(rows[4].drawing.lines.map(({ text }) => text), ['1', '2', '4'])
 })
 
+test('the blocks of one picture merge into one drawing, with the SVG as it was written', () => {
+  const block = (body) => `\`\`\`draw picture heart\n${body}\n\`\`\``
+  const { chunks } = parseAnswer(`Words first.\n---\nA.\n${block('desc: A heart.\n<rect/>')}\n---\nB.\n---\nC.\n${block('  <path d="M0 0"/>')}`)
+  const rows = boardRows(chunks)
+  assert.deepEqual(rows.map(({ parts }) => parts), [[1], [2, 3, 4]])
+  assert.deepEqual(rows[1].drawing, {
+    kind: 'picture',
+    lines: [{ text: 'desc: A heart.', at: 2 }, { text: '<rect/>', at: 2 }, { text: '  <path d="M0 0"/>', at: 4 }],
+  })
+})
+
 test('boardNote says what was seen and what is being asked about', () => {
   const note = boardNote(exchange(ANSWER, 2), 1)
   assert.match(note, /3 parts.*seen parts 1 to 2.*\(3 to 3\).*about part 1: "The Sun pulls on Earth\."/)

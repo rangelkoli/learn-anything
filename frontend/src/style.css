@@ -4,6 +4,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/shantell-sans";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource-variable/jetbrains-mono";
 @import "katex/dist/katex.min.css";
 
 @source "../node_modules/streamdown/dist";
@@ -345,6 +347,13 @@
   stroke-width: 7px;
   stroke-linejoin: round;
 }
+/* The containment keeps a picture's own CSS from placing anything outside this box. */
+.board-picture {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  contain: content;
+  border-radius: 10px;
+}
 .board-part,
 .board-ink {
   transition: opacity 0.25s ease-out;
@@ -432,6 +441,14 @@
 }
 .is-compact .board-drawing svg {
   max-height: 38dvh;
+}
+.is-compact .board-picture {
+  width: min(100%, 38dvh * 4 / 3);
+  margin-inline: auto;
+}
+/* Keeps a part that is scrolled into view clear of the drawing held above it. */
+.is-compact .has-drawing .board-part {
+  scroll-margin-top: calc(min(38dvh, 75vw) + 32px);
 }
 /* A new part: the words are wiped in from the left, then the strokes draw themselves. All of it
    ends within WRITING_MS in use-lesson.js. */

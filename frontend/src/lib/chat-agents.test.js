@@ -34,6 +34,12 @@ test('fast survives only on a model that supports it', () => {
   assert.equal(resolveChatSelection({ chatModel: 'claude-opus-5-5', chatSpeed: 'turbo' }).chatSpeed, 'standard')
 })
 
+test('every model says whether it makes its own pictures', () => {
+  const models = CHAT_AGENTS.flatMap((agent) => agent.models)
+  assert.ok(models.every(({ pictures }) => typeof pictures === 'boolean'))
+  assert.deepEqual(models.filter(({ pictures }) => pictures).map(({ id }) => id), ['claude-opus-5-5', 'gpt-6.2-sol', 'gpt-6.2-astra'])
+})
+
 test('every model has a hint short enough for its single-line picker row', () => {
   for (const model of CHAT_AGENTS.flatMap((agent) => agent.models)) {
     assert.ok(model.hint, `${model.id} needs a hint`)

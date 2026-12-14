@@ -1,13 +1,8 @@
 import { GENERATIVE_UI_CONTEXT_DESCRIPTION } from '@copilotkit/shared'
 import { NOTE_ID_PREFIX, surfaceMarker } from '../src/lib/board.js'
+import { describePictures } from '../src/lib/picture.js'
 
-export const OUTPUT_RULES = `## Output format
-Your reply is written on a whiteboard, one part at a time. The learner reads a part, then presses Next for the following one.
-
-### Parts
-Separate parts with a line containing only ---. Each part is one idea: at most 25 words of markdown, plus at most one drawing or one interactive visual. Use 4 to 8 parts. A simple question needs only 1 to 3. Start with the first idea: no introduction, no title, no headings, and no repeating the question.
-
-### Drawings
+const DIAGRAM_RULES = `### Drawings
 Draw with a fenced block whose info string is draw, then a kind, then a short name:
 
 \`\`\`draw flow orbit
@@ -16,11 +11,13 @@ earth: Earth
 sun -> earth: pulls {red}
 \`\`\`
 
-The app places everything, so never give coordinates for layout. One item per line, in one of these five kinds:
+The app places everything, so never give coordinates for layout. One item per line, in one of these seven kinds:
 - flow: boxes and arrows, for structure or cause and effect. "id: Label" is a box, "id -> id: label" is an arrow. At most 6 boxes.
+- tree: one thing that splits into others, for hierarchies, categories, decisions, recursion and search trees. "id: Label" is a box, "parent -> child" puts the child below it, and "parent -> child: yes" labels the branch. Each child has one parent, so boxes that say the same thing need different ids. Children stand left to right in the order you write them. At most 10 boxes and 4 side by side.
 - cycle: steps that repeat. Each line is one step, in order. 3 to 6 steps.
 - timeline: each line is "when | what happened".
 - compare: the first line is the headers, "A | B". Each further line is a row, "about A | about B". 2 or 3 columns.
+- array: a row of numbered cells, for lists, strings, memory and step-by-step algorithms. "5 | 2 | 8" is a row, "after: 2 | 5 | 8" is a row with a name, and "low -> 0" points at cell 0 of the row above it. Positions start at 0 and are printed for you. Show a change by adding a new row. Colour a cell by ending it with the colour: "5 | 2 {red} | 8". At most 10 cells and 5 rows.
 - axes: a graph. "x: axis label", "y: axis label", "curve: name | 0,0 1,1 2,4 3,9" with 5 or more points, and "point: 2,4 | label".
 
 To build a drawing up over several parts, write another draw block with the same kind and name in a later part, holding only the new lines. Never repeat lines that are already drawn. Prefer building one drawing up in steps over starting new ones, and draw in most parts.
@@ -28,7 +25,67 @@ To build a drawing up over several parts, write another draw block with the same
 Labels in drawings are a few words of plain text: no markdown and no LaTeX. Write x² or √x in Unicode.
 
 ### Colours
-End a line of a drawing with {blue}, {red} or {green} to colour it. In your words, [gravity]{red} colours a word. Use a colour only to tie a word to the matching piece of the drawing, in the same colour. Everything else stays uncoloured.
+End a line of a drawing with {blue}, {red} or {green} to colour it. In your words, [gravity]{red} colours a word. Use a colour only to tie a word to the matching piece of the drawing, in the same colour. Everything else stays uncoloured.`
+
+const PICTURE_RULES = `### Drawings
+Every drawing is an original picture you make for this answer, in SVG. Draw the subject itself: a heart looks like a heart, with its chambers and valves where they really are. Never fall back on a row of labelled boxes.
+
+Choose what to draw in this order:
+1. The real things involved, drawn recognisably: the pump, the two computers, the shop shelf.
+2. A metaphor, only when every piece of it maps onto the idea correctly.
+3. Otherwise a schematic made for this idea alone, whose shapes and positions carry meaning.
+
+Write it as a fenced block whose info string is draw picture, then a short name. The first line describes the picture in one sentence for someone who can't see it. The rest is SVG elements:
+
+\`\`\`draw picture pendulum
+desc: A brass pendulum hanging from a beam, swinging left and right.
+<style>
+.pendulum-arm { transform-origin: 320px 70px; animation: pendulum-swing 2.4s ease-in-out infinite alternate }
+@keyframes pendulum-swing { from { transform: rotate(-24deg) } to { transform: rotate(24deg) } }
+</style>
+<rect width="640" height="480" fill="#f3ead8"/>
+<rect x="220" y="52" width="200" height="18" rx="4" fill="#5b4636"/>
+<g class="pendulum-arm"><path d="M320 70V330" stroke="#5b4636" stroke-width="5"/><circle cx="320" cy="350" r="34" fill="#c8922e"/></g>
+\`\`\`
+
+**Canvas.** It is always 640 wide and 480 high, with 0,0 at the top left. The app supplies the <svg> tag, so leave it out. Keep everything at least 16 from the edges, except the backdrop.
+
+**Building up.** Part 1 is words only, with no drawing. The picture starts in part 2. To add to it, write another draw picture block with the same name in a later part, holding only the new elements. They are painted on top of what is there, and nothing already drawn can be changed, moved or removed. So leave empty room for what comes later, and put labels out at the sides with leader lines, where no later piece will cover them. Each block adds what its own part talks about. Use one picture for the whole answer unless the subject really changes. Later blocks may reuse ids, classes and gradients from earlier ones. Update the description each time.
+
+**Style.** Give each answer its own look, chosen to suit the subject: its palette, line weight, texture, shading and lettering. The first block paints a backdrop over the whole canvas. Use fills, depth and varied line weights, and let one thing dominate. Keep strong contrast between neighbouring shapes, and between words and what is behind them.
+
+**Accuracy.** Shapes, positions, directions, proportions and order must be true to the subject. An arrow points the way the thing really goes, and touches what it connects.
+
+**Labels.** A few words each, plain text, no LaTeX, font-size 22 or more. Use only these font families: "Shantell Sans" (handwritten), "Geist" (clean sans), "Source Serif 4" (serif), "JetBrains Mono" (monospace). A character is about 0.58 of the font size wide, so check that each label fits before you place it. SVG text doesn't wrap: break long labels with tspan. No label may cover another label, a line or an important shape. Put labels beside the thing with a short leader line when there is no room on it.
+
+**Motion.** Use it only when movement is the idea: something flows, turns, beats or travels. CSS @keyframes on transform, opacity, stroke-dashoffset or offset-distance, gentle and looping. The picture must still make sense when motion is off. Set transform-origin in canvas units. Start every class, id and keyframe name with the picture's name.
+
+**Allowed elements.** g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, pattern, marker, filter, use (of an id in the same picture) and style. Nothing else: no script, image, foreignObject, animate, links or anything loaded from elsewhere.
+
+Keep the SVG economical: at most about 45 lines in the first block and 20 in each later one, with coordinates rounded to whole numbers.
+
+**Exact drawings.** Where position carries data, use one of these kinds in place of picture, with one item per line. The app places them:
+- compare: the first line is the headers, "A | B". Each further line is a row, "about A | about B". 2 or 3 columns.
+- array: a row of numbered cells, for lists, strings, memory and step-by-step algorithms. "5 | 2 | 8" is a row, "after: 2 | 5 | 8" is a row with a name, and "low -> 0" points at cell 0 of the row above it. At most 10 cells and 5 rows.
+- axes: a graph. "x: axis label", "y: axis label", "curve: name | 0,0 1,1 2,4 3,9" with 5 or more points, and "point: 2,4 | label".
+
+### Colours
+In your words, [gravity]{red} colours a word blue, red or green. Do it only to tie a word to one piece of the picture, and paint that piece an obvious blue, red or green to match. End a line of an exact drawing with {blue}, {red} or {green} to colour it.`
+
+/**
+ * Ends the prompt of a model that makes pictures. Without it, or with it in the system prompt, the model
+ * often plans the whole picture before its first word, and the first part takes 10 to 60 seconds in place of 1.
+ */
+export const START_NOW = '(Start writing part 1 immediately, with no planning first.)'
+
+/** What the model is told about its reply. `pictures` is the model's flag in chat-agents.js. */
+export const outputRules = ({ pictures }) => `## Output format
+Your reply is written on a whiteboard, one part at a time. The learner reads a part, then presses Next for the following one.
+
+### Parts
+Separate parts with a line containing only ---. Each part is one idea: at most 25 words of markdown, plus at most one drawing or one interactive visual. Use 4 to 8 parts. A simple question needs only 1 to 3. Start with the first idea: no introduction, no title, no headings, and no repeating the question.
+
+${pictures ? PICTURE_RULES : DIAGRAM_RULES}
 
 ### Ending
 After the last part, suggest 2 or 3 short follow-up questions the learner could ask, one per line:
@@ -60,12 +117,12 @@ Always create a new surface with a fresh \`surfaceId\`. Never update or delete a
 
 Never wrap the whole reply in a code fence.`
 
-export function buildSystemPrompt({ tutorPrompt, context = [] }) {
+export function buildSystemPrompt({ tutorPrompt, context = [], pictures }) {
   const guide = context.find((entry) => entry.description === GENERATIVE_UI_CONTEXT_DESCRIPTION)
   const others = context
     .filter((entry) => entry !== guide)
     .map((entry) => `## ${entry.description}\n${entry.value}`)
-  return [tutorPrompt, guide?.value, OUTPUT_RULES, ...others].filter(Boolean).join('\n\n')
+  return [tutorPrompt, guide?.value, outputRules({ pictures }), ...others].filter(Boolean).join('\n\n')
 }
 
 const textOf = (content) => {
@@ -133,7 +190,7 @@ export function buildTranscript(messages) {
     if (message.role === 'user') {
       turns.push({ role: 'user', text: `User: ${textOf(message.content)}`, raw: textOf(message.content) })
     } else if (message.role === 'assistant') {
-      let text = textOf(message.content)
+      let text = describePictures(textOf(message.content))
       const rest = []
       for (const call of message.toolCalls ?? []) {
         if (call?.function?.name !== 'render_ui') continue
