@@ -446,6 +446,10 @@
   width: min(100%, 38dvh * 4 / 3);
   margin-inline: auto;
 }
+/* Keeps a part that is scrolled into view clear of the drawing held above it. */
+.is-compact .has-drawing .board-part {
+  scroll-margin-top: calc(min(38dvh, 75vw) + 32px);
+}
 /* A new part: the words are wiped in from the left, then the strokes draw themselves. All of it
    ends within WRITING_MS in use-lesson.js. */
 @media (prefers-reduced-motion: no-preference) {

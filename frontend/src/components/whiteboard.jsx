@@ -17,6 +17,8 @@ const GUTTER = 44
 const MARGIN = 32
 // How far past the edge of the screen, in screens, an answer is drawn ahead of the learner getting there.
 const OVERSCAN = 0.5
+// How far the camera zooms out to keep a part and its drawing in view together. The writing is still easy to read.
+const SMALLEST_SCALE = 0.7
 const BoardContext = createContext(null)
 
 const widthOf = (exchange) => (isLesson(exchange) ? LESSON_WIDTH : OLD_ANSWER_WIDTH)
@@ -272,10 +274,16 @@ function Board({ chat, lesson }) {
       const part = partOf(view.position) ?? partOf(0)
       target = boxOf(part)
       const drawing = part.closest('.board-row')?.querySelector('.board-drawing')
-      const wanted = [drawing && boxOf(drawing), view.position <= 1 && boxOf(partOf(0))].filter(Boolean)
-      for (const box of wanted) {
-        const both = union(target, box)
-        if (both.height * scale <= space - MARGIN) target = both
+      // Steps back a little when that is what it takes to keep the drawing in view: a part adds to it.
+      const both = drawing && union(target, boxOf(drawing))
+      const whole = both && (space - MARGIN) / both.height
+      if (both && whole >= Math.min(scale, SMALLEST_SCALE)) {
+        target = both
+        scale = Math.min(scale, whole)
+      }
+      if (view.position <= 1) {
+        const asked = union(target, boxOf(partOf(0)))
+        if (asked.height * scale <= space - MARGIN) target = asked
       }
     }
     // Something taller than the space starts at the top; anything else sits in the middle of it.
