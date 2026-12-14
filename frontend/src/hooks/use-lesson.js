@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { backAction, nextAction, unfinishedAbove, viewOf } from '@/lib/lesson'
 
-// How long a part takes to write itself; the animations in style.css fit inside it.
+// How long a part takes to write itself; the animations in style.css and picture.jsx fit inside it.
 const WRITING_MS = 1200
 
 const KEYS = { ' ': 'next', ArrowRight: 'next', ArrowLeft: 'back' }

@@ -3,6 +3,7 @@ import { Streamdown } from 'streamdown'
 import { cn } from 'cn'
 import { Drawing } from '@/components/drawing'
 import { ExchangeView } from '@/components/exchange-view'
+import { Picture } from '@/components/picture'
 import { boardRows, readAnswer, surfaceMessages } from '@/lib/board'
 import { BOARD_REHYPE_PLUGINS } from '@/lib/markdown'
 import { textOf } from '@/lib/outline'
@@ -67,13 +68,17 @@ export function BoardAnswer({ exchange, view, selected, selectedStep, freshStep,
             <div key={row.parts[0]} data-row={`${exchange.id}:${row.parts[0]}`} className={cn('board-row', row.drawing && 'has-drawing')}>
               {row.drawing && (
                 <div className="board-drawing">
-                  <Drawing
-                    kind={row.drawing.kind}
-                    lines={row.drawing.lines}
-                    shown={view.shown}
-                    isCurrent={isCurrent}
-                    freshStep={freshStep}
-                  />
+                  {row.drawing.kind === 'picture' ? (
+                    <Picture lines={row.drawing.lines} shown={view.shown} active={row.parts.some(isCurrent)} freshStep={freshStep} />
+                  ) : (
+                    <Drawing
+                      kind={row.drawing.kind}
+                      lines={row.drawing.lines}
+                      shown={view.shown}
+                      isCurrent={isCurrent}
+                      freshStep={freshStep}
+                    />
+                  )}
                 </div>
               )}
               <div className="board-notes">

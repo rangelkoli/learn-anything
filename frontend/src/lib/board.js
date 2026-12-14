@@ -8,8 +8,8 @@
  * @typedef {{ chunks: Chunk[], next: string[] }} Answer
  */
 
-const OPEN_FENCE = /^ {0,3}`{3,}\s*(\S*)\s*(.*?)\s*$/
-const CLOSE_FENCE = /^ {0,3}`{3,}\s*$/
+export const OPEN_FENCE = /^ {0,3}`{3,}\s*(\S*)\s*(.*?)\s*$/
+export const CLOSE_FENCE = /^ {0,3}`{3,}\s*$/
 const SEPARATOR = /^ {0,3}-{3,}\s*$/
 
 /** Stands in the text where an interactive visual was written. The id is its render_ui tool call's. */
